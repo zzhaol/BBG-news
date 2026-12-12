@@ -1,0 +1,20 @@
+Content-Type: multipart/alternative;
+ boundary="===============6431114510914097666=="
+MIME-Version: 1.0
+From: Bloomberg <noreply@mail.bloombergbusiness.com>
+Subject: 
+ =?iso-2022-jp?b?GyRCJVYlayE8JWAlUCE8JTAbKEIgGyRCRCskTiVLJWUhPCU5GyhC?=
+Date: Fri, 11 Dec 2026 06:30:00 +0900
+
+--===============6431114510914097666==
+Content-Type: text/html; charset="iso-2022-jp"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+<html><body>
+<p>日銀は金融政策決定会合で政策金利を据え置いた。長期金利は1.10%に上昇。</p>
+<p>円相場は1ドル=150円台前半で推移。</p>
+<p><a href="https://links.example.com/ja/1">国債入札の結果</a></p>
+<p>配信停止はこちら <a href="https://example.com/unsub">配信停止</a></p>
+</body></html>
+--===============6431114510914097666==--

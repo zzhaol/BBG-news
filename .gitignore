@@ -1,0 +1,20 @@
+# Secrets: never commit
+.env
+token.json
+credentials.json
+client_secret*.json
+# Databases and raw newsletter data: never commit
+*.sqlite
+*.sqlite3
+*.db
+*.eml
+!tests/fixtures/synthetic_*.eml
+raw/
+logs/
+# Market data is built fresh in each workflow run
+site/data/market.json
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
