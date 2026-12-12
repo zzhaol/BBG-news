@@ -55,13 +55,15 @@ _retry = retry(
 
 
 @_retry
-def _gemini(model: str, system: str, user: str, max_tokens: int, temperature: float) -> LLMResult:
+def _gemini(model: str, system: str, user: str, max_tokens: int, temperature: float, json_mode: bool = False) -> LLMResult:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": user}]}],
         "generationConfig": {"maxOutputTokens": max_tokens, "temperature": temperature},
     }
+    if json_mode:
+        body["generationConfig"]["responseMimeType"] = "application/json"
     r = requests.post(url, json=body, headers={"x-goog-api-key": secret("GEMINI_API_KEY")}, timeout=TIMEOUT)
     data = _check(r, "gemini")
     cands = data.get("candidates") or []
@@ -77,7 +79,7 @@ def _gemini(model: str, system: str, user: str, max_tokens: int, temperature: fl
 
 
 @_retry
-def _anthropic(model: str, system: str, user: str, max_tokens: int, temperature: float) -> LLMResult:
+def _anthropic(model: str, system: str, user: str, max_tokens: int, temperature: float, json_mode: bool = False) -> LLMResult:
     body = {
         "model": model,
         "max_tokens": max_tokens,
@@ -103,7 +105,7 @@ def _anthropic(model: str, system: str, user: str, max_tokens: int, temperature:
 PROVIDERS = {"gemini": _gemini, "anthropic": _anthropic}
 
 
-def generate(llm_cfg: dict, system: str, user: str) -> LLMResult:
+def generate(llm_cfg: dict, system: str, user: str, json_mode: bool = False) -> LLMResult:
     provider = llm_cfg["provider"]
     if provider not in PROVIDERS:
         raise LLMError(f"Unknown llm.provider '{provider}'. Use one of: {', '.join(PROVIDERS)}")
@@ -112,7 +114,7 @@ def generate(llm_cfg: dict, system: str, user: str) -> LLMResult:
     errors = []
     for model in models:
         try:
-            return fn(model, system, user, llm_cfg.get("max_output_tokens", 2000), llm_cfg.get("temperature", 0.4))
+            return fn(model, system, user, llm_cfg.get("max_output_tokens", 2000), llm_cfg.get("temperature", 0.4), json_mode)
         except Exception as exc:  # try the next model, then fail with all errors
             log.warning("llm %s/%s failed: %s", provider, model, exc)
             errors.append(f"{model}: {exc}")

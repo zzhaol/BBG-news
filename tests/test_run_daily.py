@@ -9,6 +9,13 @@ from pipeline.clean import Newsletter
 from pipeline.llm import LLMResult
 
 PW = "a-long-test-password-123"
+CARDS = {"letters": [{"id": "N1", "headline": "Fed split", "summary": "s", "market_effect": "e", "outlook": "o",
+                      "relevance": 9, "tone": -1, "impacts": {"rates": 1, "usd": "2", "gold": -5}, "confidence": "High"}],
+         "day": {"headline": "h", "outlook": "o", "impacts": {"rates": 1}}}
+
+
+def note(tmp, date="2026-12-12"):
+    return json.loads(crypto.decrypt(json.loads((tmp / "digests" / f"{date}.json").read_text()), PW))
 
 
 @pytest.fixture
@@ -25,12 +32,15 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(market, "save", lambda d: None)
     calls = {"llm": 0}
 
-    def fake_llm(cfg, system, user):
+    def fake_llm(cfg, system, user, json_mode=False):
         calls["llm"] += 1
+        if json_mode:
+            return LLMResult(json.dumps(CARDS), "m", "gemini", 10, 5)
         return LLMResult("FI WRAP — test digest 長期金利", "m", "gemini", 100, 50)
 
     monkeypatch.setattr(llm, "generate", fake_llm)
     monkeypatch.setattr("pipeline.digest.generate", fake_llm)
+    monkeypatch.setattr("pipeline.analysis.generate", fake_llm)
     letters = [Newsletter("g1", "a@news.bloomberg.com", "s", datetime(2026, 12, 11, 20, tzinfo=timezone.utc), "body")]
     monkeypatch.setattr(gmail, "fetch_newsletters", lambda cfg, start, end=None: letters)
     return tmp_path, calls, letters
@@ -43,13 +53,16 @@ def status(tmp):
 def test_success_then_idempotent(env):
     tmp, calls, _ = env
     assert run_daily.main([]) == 0
-    blob = json.loads((tmp / "digests" / "2026-12-12.json").read_text())
-    assert crypto.decrypt(blob, PW).startswith("FI WRAP")
+    n = note(tmp)
+    assert n["v"] == 2 and n["note"].startswith("FI WRAP")
+    card = n["analysis"]["letters"][0]
+    assert card["relevance"] == 3 and card["impacts"]["usd"] == 2 and card["impacts"]["gold"] == -2 and card["impacts"]["oil"] == 0
+    assert card["edition"] == "a@news.bloomberg.com" and card["confidence"] == "high"
     idx = json.loads((tmp / "digests" / "index.json").read_text())
     assert idx[0]["date"] == "2026-12-12" and idx[0]["kind"] == "digest" and idx[0]["newsletters"] == 1
     assert status(tmp)["last_run"]["status"] == "ok"
     assert run_daily.main([]) == 0  # second run: no new digest, no LLM call
-    assert calls["llm"] == 1 and len(idx) == 1
+    assert calls["llm"] == 2 and len(idx) == 1 and idx[0]["cards"] == 1
 
 
 def test_not_due_before_0715(env, monkeypatch):
@@ -63,8 +76,7 @@ def test_empty_inbox_publishes_notice(env, monkeypatch):
     tmp, calls, _ = env
     monkeypatch.setattr(gmail, "fetch_newsletters", lambda cfg, start, end=None: [])
     assert run_daily.main([]) == 0 and calls["llm"] == 0
-    text = crypto.decrypt(json.loads((tmp / "digests" / "2026-12-12.json").read_text()), PW)
-    assert "No newsletters received" in text
+    assert "No newsletters received" in note(tmp)["note"]
     assert status(tmp)["last_run"]["status"] == "warning"
 
 
@@ -99,9 +111,23 @@ def test_secret_redacted_in_status(env, monkeypatch):
         raise RuntimeError("bad key AIzaSECRETSECRET")
 
     monkeypatch.setattr("pipeline.digest.generate", bad)
+    monkeypatch.setattr("pipeline.analysis.generate", bad)
     assert run_daily.main([]) == 1
     assert "AIzaSECRETSECRET" not in (tmp / "status.json").read_text()
 
 
 def test_dry_run_refused_in_actions(env):
     assert run_daily.main(["--dry-run"]) == 2
+
+
+def test_cards_failure_still_publishes_note(env, monkeypatch):
+    tmp, calls, _ = env
+
+    def bad(*a, **k):
+        raise RuntimeError("json broke")
+
+    monkeypatch.setattr("pipeline.analysis.generate", bad)
+    assert run_daily.main([]) == 0
+    n = note(tmp)
+    assert n["note"].startswith("FI WRAP") and n["analysis"] is None and "json broke" in n["analysis_error"]
+    assert status(tmp)["last_run"]["status"] == "warning"
