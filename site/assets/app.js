@@ -137,17 +137,86 @@ function formatDigest(text) {
     .replace(/(https?:\/\/[^\s<)\]]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
 }
 
+const ASSET_LABEL = { rates: "Bond yields", usd: "USD", jpy: "JPY", equities: "Equities", credit: "Credit spreads", oil: "Oil", gold: "Gold" };
+const TONE = { "-2": "Strong risk-off", "-1": "Risk-off", "0": "Neutral", "1": "Risk-on", "2": "Strong risk-on" };
+function arrows(v) { return v > 0 ? "▲".repeat(v) : v < 0 ? "▼".repeat(-v) : "–"; }
+function heatBg(v) {
+  if (!v) return "var(--zero-fill)";
+  const c = v > 0 ? "231,102,36" : "51,140,237";
+  return `rgba(${c},${Math.abs(v) === 1 ? 0.45 : 0.9})`;
+}
+
+function renderDay(a) {
+  const d = a.day || {}, assets = a.assets || Object.keys(ASSET_LABEL);
+  const bars = assets.map(k => {
+    const v = (d.impacts || {})[k] || 0, w = Math.abs(v) * 50;
+    return `<span class="lab">${ASSET_LABEL[k] || k}</span>
+      <span class="neg">${v < 0 ? `<i style="width:${w}%"></i>` : ""}</span>
+      <span class="pos">${v > 0 ? `<i style="width:${w}%"></i>` : ""}</span>
+      <span class="val">${arrows(v)}</span>`;
+  }).join("");
+  return `<div class="dayview">
+    <div><div class="kicker">Today's view</div><h3>${esc(d.headline || "")}</h3><p>${esc(d.outlook || "")}</p></div>
+    <div><div class="kicker">Expected direction (all newsletters)</div><div class="impact-bars">${bars}</div>
+      <p class="hint">▲ up / ▼ down. Bond yields ▲ = prices down. Credit spreads ▲ = wider.</p></div>
+  </div>`;
+}
+
+function renderHeat(a) {
+  const assets = a.assets || Object.keys(ASSET_LABEL);
+  const rows = a.letters.filter(c => c.relevance > 0);
+  if (!rows.length) return "";
+  return `<div class="kicker">Effect map: newsletter × market</div><div class="tablewrap"><table class="heat">
+    <thead><tr><th>Newsletter</th>${assets.map(k => `<th>${ASSET_LABEL[k] || k}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(c => `<tr><td>${esc(c.headline)}<br><small class="hint">${esc(c.edition)}</small></td>${assets.map(k => {
+      const v = c.impacts[k] || 0;
+      return `<td style="background:${heatBg(v)}" title="${ASSET_LABEL[k]}: ${v}">${arrows(v)}</td>`;
+    }).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
+function renderCards(a) {
+  return `<div class="cards">${a.letters.map(c => {
+    const chips = Object.entries(c.impacts).filter(([, v]) => v).map(([k, v]) => `<span class="chip">${ASSET_LABEL[k] || k} ${arrows(v)}</span>`).join("");
+    const dots = "●".repeat(c.relevance) + `<s>${"●".repeat(3 - c.relevance)}</s>`;
+    return `<article class="ncard${c.relevance === 0 ? " dim" : ""}">
+      <div class="mrow"><span>${esc(c.edition)} · ${esc(c.received_hkt)} HKT</span><span title="Fixed-income relevance"><span class="dots">${dots}</span> · ${TONE[c.tone] || ""}</span></div>
+      <h3>${esc(c.headline)}</h3>
+      <p><span class="lbl">What happened</span>${esc(c.summary)}</p>
+      <p class="effect"><span class="lbl">What it means for markets</span>${esc(c.market_effect)}</p>
+      <p><span class="lbl">Outlook</span>${esc(c.outlook)}</p>
+      ${chips ? `<div class="chips">${chips}</div>` : ""}
+      <div class="mrow"><span>${esc(c.subject)}</span><span>confidence: ${esc(c.confidence)}</span></div>
+    </article>`;
+  }).join("")}</div>`;
+}
+
+function renderNote(plain) {
+  let p;
+  try { p = plain.trim().startsWith("{") ? JSON.parse(plain) : { note: plain }; } catch (e) { p = { note: plain }; }
+  let html = "";
+  if (p.analysis && p.analysis.letters && p.analysis.letters.length) {
+    html += renderDay(p.analysis) + renderHeat(p.analysis) + renderCards(p.analysis);
+  } else if (p.analysis_error) {
+    html += `<p class="status-warning">Newsletter cards are not available for this day (${esc(p.analysis_error)}).</p>`;
+  }
+  html += `<details class="fullnote" ${p.analysis ? "" : "open"}><summary>Full desk note</summary><div class="digest-view">${formatDigest(p.note || "")}</div></details>`;
+  return html;
+}
+
 async function openDigest(date) {
   const view = document.getElementById("digest-view");
   document.querySelectorAll("#digest-list li").forEach(li => li.classList.toggle("active", li.dataset.date === date));
   if (!state.password) { view.innerHTML = '<p class="hint">Enter the password to unlock.</p>'; return; }
   view.textContent = "Decrypting…";
+  let plain;
   try {
     const blob = await getJSON(`data/digests/${date}.json`);
-    view.innerHTML = formatDigest(await decryptBlob(blob, state.password));
+    plain = await decryptBlob(blob, state.password);
   } catch (e) {
     view.innerHTML = '<p class="status-failed">Cannot decrypt. Wrong password?</p>';
+    return;
   }
+  view.innerHTML = renderNote(plain);
 }
 
 function setupDigest() {
@@ -179,6 +248,7 @@ async function load() {
   if (st.status === "fulfilled") state.status = st.value;
   if (idx.status === "fulfilled") state.index = idx.value;
   renderStatus(); renderDigestList(); renderVisible();
+  if (state.password && state.index[0] && !document.querySelector("#digest-list li.active")) openDigest(state.index[0].date);
 }
 
 document.addEventListener("click", ev => {

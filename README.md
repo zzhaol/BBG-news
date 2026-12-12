@@ -28,11 +28,13 @@ run_daily.py            orchestrator: preflight → ingest → enrich → digest
 run_market.py           market data refresh for the dashboard
 config.yaml             LLM provider/model, Gmail label, senders, tickers, FRED series
 prompts/digest_system.md  system prompt for the note
+prompts/letter_analysis.md  prompt for the per-newsletter cards
 pipeline/
   gmail.py              Gmail REST API (read-only), refresh-token auth
   clean.py              MIME decode per charset, HTML → text, footer/tracker removal
   market.py             free data sources, each best-effort
-  digest.py             prompt build, token estimate (CJK-aware), proportional cut
+  digest.py             prompt build, token estimate (CJK-aware), proportional cut, short link refs
+  analysis.py           per-newsletter cards (JSON): effect on 7 markets, plain-language effect, outlook
   llm.py                provider switch: gemini | anthropic (plain HTTPS, retries, fallback models)
   crypto.py             PBKDF2-SHA256 + AES-256-GCM (same format as site/assets/crypto.js)
   store.py              site/data files (encrypted notes, index, status)

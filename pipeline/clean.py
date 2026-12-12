@@ -44,6 +44,14 @@ FOOTER_PATTERNS = re.compile(
     r"配信停止|配信解除|購読の?解除|登録解除|ブラウザで表示|プライバシー|このメールは)",
     re.IGNORECASE,
 )
+# Lines that start the promo/footer tail: everything after is dropped (only in the last half).
+TAIL_START = re.compile(
+    r"^(#+\s*)?(more from bloomberg|enjoying [^?]{1,60}\? check out|explore all newsletters|follow us|"
+    r"like getting this newsletter\?|want more bloomberg|before you go|you received this|"
+    r"ブルームバーグのその他のニュースレター|ニュースレター一覧)",
+    re.IGNORECASE,
+)
+DROP_LINE = re.compile(r"^(\[?read in browser\]?|photographer:|photo( illustration)?:|写真：|\[?ブラウザで(表示|読む)\]?)", re.IGNORECASE)
 # Lines that are boilerplate even after HTML cleaning.
 LINE_DROP = re.compile(
     r"^\s*(\[?\s*(share|tweet|facebook|linkedin|twitter|x|email|whatsapp)\s*\]?(\(.*\))?\s*)+$"
@@ -199,15 +207,25 @@ def html_to_text(html: str) -> tuple[str, list[str]]:
     return normalize_text(text), links
 
 
+def _cut_tail(lines: list[str]) -> list[str]:
+    half = len(lines) // 2
+    for i in range(half, len(lines)):
+        if TAIL_START.match(lines[i]):
+            return lines[:i]
+    return lines
+
+
 def normalize_text(text: str) -> str:
     text = INVISIBLE.sub("", text).replace(" ", " ").replace("\r\n", "\n")
-    text = re.sub(r"\]\(<([^>]+)>\)", r"](\1)", text)  # html2text protect_links form
+    # html2text protect_links form: ](<url>) or ](<url> "title")
+    text = re.sub(r"\]\(<([^>]+)>(?:\s+\"[^\"]*\")?\)", r"](\1)", text)
     out: list[str] = []
     for line in text.split("\n"):
         line = re.sub(r"[ \t]+", " ", line).strip()
-        if line in {"|", "---", "* * *", "_", "-"} or LINE_DROP.match(line):
+        if line in {"|", "---", "* * *", "_", "-"} or LINE_DROP.match(line) or DROP_LINE.match(line):
             line = ""
         out.append(line)
+    out = _cut_tail(out)
     text = "\n".join(out)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()

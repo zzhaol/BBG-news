@@ -26,7 +26,9 @@ os.environ["TZ"] = "Asia/Hong_Kong"  # explicit, never rely on host timezone
 if hasattr(time, "tzset"):
     time.tzset()
 
-from pipeline import crypto, digest, gmail, market, store  # noqa: E402
+import json
+
+from pipeline import analysis, crypto, digest, gmail, market, store  # noqa: E402
 from pipeline.config import HKT, ROOT, digest_due, hkt_date, load_config, lookback_start, now_utc, redact, secret  # noqa: E402
 
 log = logging.getLogger("run_daily")
@@ -108,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
         run["newsletters_ingested"] = len(letters)
         done_stage(stage)
 
+        cards, cards_error = None, None
         if not letters:
             text, kind = digest.empty_notice(run_at, start), "notice"
             log.warning("No newsletters in window. Publishing a notice.")
@@ -129,21 +132,36 @@ def main(argv: list[str] | None = None) -> int:
             text, kind = result.text, "digest"
             done_stage(stage)
 
+            stage = "analysis"
+            try:  # best-effort: the note is published even if the cards fail
+                cards, a_in, a_out = analysis.analyze(cfg, block, letters)
+                run["input_tokens"] += a_in
+                run["output_tokens"] += a_out
+            except Exception as exc:
+                cards_error = redact(f"{type(exc).__name__}: {exc}")[:300]
+                log.warning("analysis failed, publishing note without cards: %s", cards_error)
+            done_stage(stage)
+
         stage = "publish"
         if args.dry_run:
             print("\n" + "=" * 70 + "\n" + text + "\n" + "=" * 70)
+            print(json.dumps(cards, ensure_ascii=False, indent=1) if cards else f"(no cards: {cards_error})")
             log.info("Dry run: nothing written.")
             return 0
-        blob = crypto.encrypt(text, password)
+        payload = json.dumps({"v": 2, "note": text, "analysis": cards, "analysis_error": cards_error}, ensure_ascii=False)
+        blob = crypto.encrypt(payload, password)
         store.save_digest(run_date, blob, {
             "kind": kind, "newsletters": run["newsletters_ingested"], "model": run["model"],
             "input_tokens": run["input_tokens"], "output_tokens": run["output_tokens"],
+            "cards": len(cards["letters"]) if cards else 0,
             "created_utc": now_utc().isoformat(timespec="seconds"),
         })
         done_stage(stage)
-        run["status"] = "ok" if kind == "digest" else "warning"
+        run["status"] = "ok" if kind == "digest" and not cards_error else "warning"
         if kind == "notice":
             run["error_text"] = "No newsletters received in window. Check Gmail label/filter."
+        elif cards_error:
+            run["error_text"] = "Note OK; newsletter cards failed: " + cards_error
         if not args.date:
             status["last_success_utc"] = now.isoformat(timespec="seconds")
         code = 0
