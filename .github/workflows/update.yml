@@ -1,0 +1,107 @@
+# Runs everything on GitHub. Nothing runs on your computer.
+# - Every ~30 min: refresh market data and redeploy the site.
+# - From 07:15 HKT: build the morning note once a day (later runs skip if done).
+name: Update site
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"  # market refresh (off the hour: GitHub delays :00 jobs most)
+    - cron: "15 23 * * *"   # 07:15 HKT = 23:15 UTC (previous day)
+  workflow_dispatch:
+    inputs:
+      force_digest:
+        description: "Build the morning note now (even if done or before 07:15)"
+        type: boolean
+        default: false
+      date:
+        description: "Rebuild note for this HKT date (YYYY-MM-DD). Needs force."
+        type: string
+        default: ""
+  push:
+    branches: [main]
+    paths: ["site/**", "pipeline/**", "config.yaml", "prompts/**", ".github/workflows/update.yml"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update-site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      digest: ${{ steps.digest.outcome }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Morning note (skips if not due or already done)
+        id: digest
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
+          GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
+          GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
+          DIGEST_PASSWORD: ${{ secrets.DIGEST_PASSWORD }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          FORCE: ${{ inputs.force_digest }}
+          DATE: ${{ inputs.date }}
+        run: |
+          args=()
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          if [ -n "$DATE" ]; then args+=(--date "$DATE"); fi
+          python run_daily.py "${args[@]}"
+
+      - name: Commit encrypted note and run log
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data/digests site/data/status.json
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git commit -m "data: morning note / run log $(TZ=Asia/Hong_Kong date +%F)"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
+
+      - name: Market data
+        continue-on-error: true
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: python run_market.py
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  alert:
+    # A red run here makes GitHub email you. The dashboard also shows a banner.
+    needs: [build, deploy]
+    if: always() && needs.build.outputs.digest == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::Morning note failed. See the 'Morning note' step log and the Pipeline tab on the site."
+          exit 1

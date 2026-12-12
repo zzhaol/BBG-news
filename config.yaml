@@ -1,0 +1,74 @@
+# All settings for the pipeline. Secrets are NOT here (see .env.example).
+
+run_timezone: Asia/Hong_Kong
+digest_time_hkt: "07:15"      # earliest time the daily digest can run
+max_digest_attempts_per_day: 3 # stop retrying after this many failed tries
+
+# --- LLM: change "provider" and "model" to switch. One line each. ---
+llm:
+  provider: gemini             # gemini | anthropic
+  model: gemini-4-hydrogen     # e.g. gemini-3.5-flash-lite, claude-haiku-5-5
+  fallback_models: [gemini-3.5-flash-lite]  # tried in order if the main model fails (same provider)
+  max_output_tokens: 8000      # Gemini counts "thinking" tokens here; the prompt keeps the note at 250-450 words
+  max_input_tokens: 60000      # bodies are cut proportionally above this
+  temperature: 0.4
+
+# --- Gmail ---
+gmail:
+  label: BBG
+  sender_domains: [news.bloomberg.com, mail.bloombergbusiness.com]
+  first_run_lookback_hours: 26
+  max_messages: 60
+
+# --- Focus (sent to the LLM as context) ---
+focus:
+  primary: [US rates, JGBs, European govvies, swap spreads, curve, vol, auctions, central banks]
+  secondary: [FX (USDJPY, EUR), credit, EM rates]
+  demote: [single-stock equities, pop business, tech product news]
+
+# --- Market data (all free, no key needed). Each source is best-effort. ---
+market:
+  history_days: 400
+  # Yahoo Finance tickers. group: fi | macro | commodity
+  yahoo:
+    - {symbol: "ZN=F",     name: "UST 10y future",  group: fi,        unit: price}
+    - {symbol: "ZB=F",     name: "UST bond future", group: fi,        unit: price}
+    - {symbol: "^TNX",     name: "UST 10y yield",   group: fi,        unit: yield}
+    - {symbol: "^TYX",     name: "UST 30y yield",   group: fi,        unit: yield}
+    - {symbol: "^MOVE",    name: "MOVE index",      group: fi,        unit: price}
+    - {symbol: "DX-Y.NYB", name: "DXY",             group: macro,     unit: price}
+    - {symbol: "JPY=X",    name: "USDJPY",          group: macro,     unit: price}
+    - {symbol: "EURUSD=X", name: "EURUSD",          group: macro,     unit: price}
+    - {symbol: "HKD=X",    name: "USDHKD",          group: macro,     unit: price}
+    - {symbol: "ES=F",     name: "S&P 500 future",  group: macro,     unit: price}
+    - {symbol: "^N225",    name: "Nikkei 225",      group: macro,     unit: price}
+    - {symbol: "^HSI",     name: "Hang Seng",       group: macro,     unit: price}
+    - {symbol: "^VIX",     name: "VIX",             group: macro,     unit: price}
+    - {symbol: "CL=F",     name: "WTI crude",       group: commodity, unit: price}
+    - {symbol: "BZ=F",     name: "Brent crude",     group: commodity, unit: price}
+    - {symbol: "NG=F",     name: "US natural gas",  group: commodity, unit: price}
+    - {symbol: "GC=F",     name: "Gold",            group: commodity, unit: price}
+    - {symbol: "SI=F",     name: "Silver",          group: commodity, unit: price}
+    - {symbol: "HG=F",     name: "Copper",          group: commodity, unit: price}
+  # FRED series (St. Louis Fed). unit: yield = percent, so changes show in bp.
+  fred:
+    - {id: DFF,          name: "Fed funds effective", group: fi,    unit: yield}
+    - {id: SOFR,         name: "SOFR",                group: fi,    unit: yield}
+    - {id: T10Y2Y,       name: "UST 2s10s",           group: fi,    unit: yield}
+    - {id: T10Y3M,       name: "UST 3m10y",           group: fi,    unit: yield}
+    - {id: DFII10,       name: "UST 10y real yield",  group: fi,    unit: yield}
+    - {id: T10YIE,       name: "10y breakeven",       group: fi,    unit: yield}
+    - {id: T5YIFR,       name: "5y5y inflation fwd",  group: fi,    unit: yield}
+    - {id: BAMLC0A0CM,   name: "US IG OAS",           group: fi,    unit: yield}
+    - {id: BAMLH0A0HYM2, name: "US HY OAS",           group: fi,    unit: yield}
+    - {id: CPIAUCSL,     name: "US CPI index",        group: macro, unit: index, yoy: true}
+    - {id: PCEPILFE,     name: "US core PCE index",   group: macro, unit: index, yoy: true}
+    - {id: UNRATE,       name: "US unemployment",     group: macro, unit: yield}
+    - {id: PAYEMS,       name: "US payrolls (k)",     group: macro, unit: level, diff: true}
+    - {id: ICSA,         name: "Initial jobless claims", group: macro, unit: level}
+  # US Treasury par yield curve (home.treasury.gov). Same-day data after ~4pm NY.
+  ust_curve: true
+  # Japan MOF JGB curve CSV. Best-effort.
+  jgb_curve: true
+  # HKMA HIBOR fixings. Best-effort.
+  hkma_hibor: true
