@@ -1,1 +1,36 @@
-{"last_success_utc": null, "attempts": {}, "runs": []}
+{
+ "last_success_utc": null,
+ "attempts": {
+  "2026-12-12": 1
+ },
+ "runs": [
+  {
+   "run_date": "2026-12-12",
+   "started_at": "2026-12-12T08:32:25+00:00",
+   "status": "failed",
+   "stage_failed": "preflight",
+   "error_text": "MissingSecret: Secret DIGEST_PASSWORD is not set. Add it in GitHub: Settings > Secrets and variables > Actions > New repository secret (or in .env for local runs).",
+   "newsletters_ingested": 0,
+   "input_tokens": 0,
+   "output_tokens": 0,
+   "model": null,
+   "timings_s": {},
+   "trigger": "push",
+   "finished_at": "2026-12-12T08:32:25+00:00"
+  }
+ ],
+ "last_run": {
+  "run_date": "2026-12-12",
+  "started_at": "2026-12-12T08:32:25+00:00",
+  "status": "failed",
+  "stage_failed": "preflight",
+  "error_text": "MissingSecret: Secret DIGEST_PASSWORD is not set. Add it in GitHub: Settings > Secrets and variables > Actions > New repository secret (or in .env for local runs).",
+  "newsletters_ingested": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "model": null,
+  "timings_s": {},
+  "trigger": "push",
+  "finished_at": "2026-12-12T08:32:25+00:00"
+ }
+}
