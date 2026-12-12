@@ -17,6 +17,10 @@ on:
         description: "Rebuild note for this HKT date (YYYY-MM-DD). Needs force."
         type: string
         default: ""
+      force_weekly:
+        description: "Build this week's weekly report now"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["site/**", "pipeline/**", "config.yaml", "prompts/**", ".github/workflows/update.yml"]
@@ -36,6 +40,7 @@ jobs:
     timeout-minutes: 25
     outputs:
       digest: ${{ steps.digest.outcome }}
+      weekly: ${{ steps.weekly.outcome }}
     steps:
       - uses: actions/checkout@v5
 
@@ -65,21 +70,32 @@ jobs:
           if [ -n "$DATE" ]; then args+=(--date "$DATE"); fi
           python run_daily.py "${args[@]}"
 
-      - name: Commit encrypted note and run log
-        if: always()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data/digests site/data/status.json
-          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
-          git commit -m "data: morning note / run log $(TZ=Asia/Hong_Kong date +%F)"
-          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
-
       - name: Market data
         continue-on-error: true
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python run_market.py
+
+      - name: Weekly report (Sat 09:00 HKT; skips if not due or done)
+        id: weekly
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DIGEST_PASSWORD: ${{ secrets.DIGEST_PASSWORD }}
+          FORCE: ${{ inputs.force_weekly }}
+        run: |
+          if [ "$FORCE" = "true" ]; then python run_weekly.py --force; else python run_weekly.py; fi
+
+      - name: Commit encrypted note and run log
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data/digests site/data/weekly site/data/status.json 2>/dev/null || git add site/data/digests site/data/status.json
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git commit -m "data: notes / weekly / run log $(TZ=Asia/Hong_Kong date +%F)"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
@@ -99,9 +115,9 @@ jobs:
   alert:
     # A red run here makes GitHub email you. The dashboard also shows a banner.
     needs: [build, deploy]
-    if: always() && needs.build.outputs.digest == 'failure'
+    if: always() && (needs.build.outputs.digest == 'failure' || needs.build.outputs.weekly == 'failure')
     runs-on: ubuntu-latest
     steps:
       - run: |
-          echo "::error::Morning note failed. See the 'Morning note' step log and the Pipeline tab on the site."
+          echo "::error::Morning note or weekly report failed. See the step logs and the Pipeline tab on the site."
           exit 1

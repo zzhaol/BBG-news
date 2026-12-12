@@ -22,16 +22,23 @@
   <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
   <button role="tab" data-tab="fi">Fixed income</button>
   <button role="tab" data-tab="macro">Macro</button>
+  <button role="tab" data-tab="chinahk">China &amp; HK</button>
   <button role="tab" data-tab="commodity">Commodity</button>
   <button role="tab" data-tab="digest">Morning note</button>
+  <button role="tab" data-tab="weekly">Weekly</button>
   <button role="tab" data-tab="pipeline">Pipeline</button>
 </nav>
 <main>
   <section id="tab-overview" class="tab">
     <div class="tiles" id="tiles"></div>
     <div class="grid2">
+      <div class="card"><h2>Global 10y yields: UST, JGB, CGB, Euro AAA (1y)</h2><div id="g10" class="chart"></div></div>
+      <div class="card"><h2>10y spreads (bp): UST − JGB, UST − CGB, CGB − JGB (1y)</h2><div id="g10spr" class="chart"></div></div>
+    </div>
+    <div class="grid3">
       <div class="card"><h2>US Treasury curve</h2><div id="curve-ust" class="chart"></div></div>
       <div class="card"><h2>JGB curve</h2><div id="curve-jgb" class="chart"></div></div>
+      <div class="card"><h2>China govt bond curve</h2><div id="curve-cgb" class="chart"></div></div>
     </div>
     <div class="card"><h2 id="focus-title">UST 10y</h2>
       <div class="ranges" id="focus-ranges"></div>
@@ -41,6 +48,7 @@
   </section>
   <section id="tab-fi" class="tab" hidden></section>
   <section id="tab-macro" class="tab" hidden></section>
+  <section id="tab-chinahk" class="tab" hidden></section>
   <section id="tab-commodity" class="tab" hidden></section>
   <section id="tab-digest" class="tab" hidden>
     <div class="card">
@@ -58,12 +66,24 @@
       </div>
     </div>
   </section>
+  <section id="tab-weekly" class="tab" hidden>
+    <div class="card">
+      <h2>Weekly report</h2>
+      <p class="hint">Every Saturday 09:00 HKT. An LLM reads the week's morning notes (US, China &amp; HK, Japan) and the week's market moves, and explains what happened and what comes next. Uses the same password as the morning note.</p>
+      <div class="digest-layout">
+        <ul id="weekly-list" class="digest-list"></ul>
+        <div id="weekly-view"><p class="hint">Select a week.</p></div>
+      </div>
+    </div>
+  </section>
   <section id="tab-pipeline" class="tab" hidden>
     <div class="card"><h2>How it works</h2>
       <ol class="flow">
         <li><b>Ingest</b> Gmail API (read-only) pulls newsletters with label BBG; HTML is cleaned to text in memory (EN + JA). Raw text is never stored.</li>
-        <li><b>Enrich</b> Free market data: Yahoo Finance, FRED, US Treasury, Japan MOF, HKMA.</li>
-        <li><b>Digest</b> LLM writes a fixed-income desk note (provider set in config.yaml).</li>
+        <li><b>Enrich</b> Free market data: Yahoo Finance, FRED, US Treasury, Japan MOF, HKMA, HK C&amp;SD, Eastmoney (ChinaBond, NBS, PBOC), ECB.</li>
+        <li><b>Retrieve (RAG)</b> BM25 search over the archive of past notes and newsletter cards; the best matches go into the prompt, so the LLM can tell if a story is new, continuing or reversing.</li>
+        <li><b>Digest</b> LLM writes a fixed-income desk note and one card per newsletter (provider set in config.yaml).</li>
+        <li><b>Weekly</b> Every Saturday, the LLM sums up the week from the daily notes and weekly market moves.</li>
         <li><b>Publish</b> Note is encrypted (AES-GCM) and committed; GitHub Pages serves this site.</li>
       </ol>
       <p class="hint">Schedule: market data about every 30 min; note at 07:15 HKT (retries until done, max 3 failures a day). GitHub cron can start late by up to ~30 min.</p>

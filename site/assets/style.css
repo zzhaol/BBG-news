@@ -10,6 +10,7 @@
   --series-1: #338ced;
   --series-2: #e76624;
   --series-3: #00a888;
+  --series-4: #d28e05;
   --up: #4cc38a;
   --down: #ef6b6b;
   --up-fill: #e76624;
@@ -115,3 +116,17 @@ details.fullnote summary { cursor: pointer; color: var(--text-secondary); margin
 .status-ok { color: var(--up); } .status-failed { color: var(--down); } .status-warning { color: var(--warn); }
 footer { color: var(--text-secondary); font-size: 12px; padding: 16px 20px 28px; text-align: center; }
 .digest-layout > * { min-width: 0; }
+.grid3 > .card { margin-bottom: 0; }
+.grid3 { margin-bottom: 16px; }
+.wk-head h3 { font-size: 18px; margin: 0 0 6px; }
+.wk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+.wk-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.wk-box h4 { margin: 0 0 4px; font-size: 13px; }
+.wk-box p { margin: 0; font-size: 13px; }
+.movebars { display: grid; grid-template-columns: 170px 1fr 1fr 70px; row-gap: 5px; align-items: center; font-size: 12px; }
+.movebars .lab { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.movebars .neg, .movebars .pos { height: 12px; display: flex; }
+.movebars .neg { justify-content: flex-end; border-right: 1px solid var(--text-secondary); }
+.movebars .neg i, .movebars .pos i { display: block; height: 100%; border-radius: 3px; }
+.movebars .neg i { background: var(--down-fill); } .movebars .pos i { background: var(--up-fill); }
+.movebars .val { text-align: right; font-variant-numeric: tabular-nums; }

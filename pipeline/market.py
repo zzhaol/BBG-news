@@ -59,7 +59,7 @@ def summarize(hist: Hist, unit: str) -> dict:
     def chg(prev: float | None) -> float | None:
         if prev is None:
             return None
-        if unit == "yield":
+        if unit in ("yield", "spread"):
             return round((last - prev) * 100, 1)  # bp
         if unit == "price":
             return round((last / prev - 1) * 100, 2) if prev else None  # %
@@ -344,8 +344,8 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
             add(f"ust:{t}y", {**meta, "name": n}, curve_series(daily, t))
         add("ust:0.0833y", {**meta, "name": "UST 1M bill"}, curve_series(daily, round(1 / 12, 4)))
         two, ten, five, thirty = (dict(curve_series(daily, t)) for t in (2, 10, 5, 30))
-        add("ust:2s10s", {**meta, "name": "UST 2s10s (Treasury)"}, [(d, ten[d] - two[d]) for d in sorted(ten) if d in two])
-        add("ust:5s30s", {**meta, "name": "UST 5s30s (Treasury)"}, [(d, thirty[d] - five[d]) for d in sorted(thirty) if d in five])
+        add("ust:2s10s", {**meta, "unit": "spread", "name": "UST 2s10s (Treasury)"}, [(d, ten[d] - two[d]) for d in sorted(ten) if d in two])
+        add("ust:5s30s", {**meta, "unit": "spread", "name": "UST 5s30s (Treasury)"}, [(d, thirty[d] - five[d]) for d in sorted(thirty) if d in five])
 
     def do_jgb() -> None:
         daily = fetch_jgb_curve()
@@ -376,7 +376,7 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
         for t in (2, 5, 10, 30):
             add(f"cgb:{t}y", {**meta, "name": f"CGB {t}y"}, curve_series(daily, t))
         ten, two = dict(curve_series(daily, 10)), dict(curve_series(daily, 2))
-        add("cgb:2s10s", {**meta, "name": "CGB 2s10s"}, [(d, ten[d] - two[d]) for d in sorted(ten) if d in two])
+        add("cgb:2s10s", {**meta, "unit": "spread", "name": "CGB 2s10s"}, [(d, ten[d] - two[d]) for d in sorted(ten) if d in two])
 
     def do_china_macro() -> None:
         failed = []
@@ -412,7 +412,7 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
             asia.fetch_ecb_10y(start.isoformat()))
 
     def do_spreads() -> None:
-        meta = {"group": ["fi", "chinahk"], "unit": "yield", "source": "Calculated"}
+        meta = {"group": ["fi", "chinahk"], "unit": "spread", "source": "Calculated"}
         pairs = [("ust:10y", "jgb:10y", "UST 10y − JGB 10y"), ("ust:10y", "cgb:10y", "UST 10y − CGB 10y"),
                  ("cgb:10y", "jgb:10y", "CGB 10y − JGB 10y"), ("ust:10y", "ecb:10y", "UST 10y − Euro AAA 10y")]
         for a, b, name in pairs:
@@ -448,7 +448,7 @@ def save(data: dict) -> None:
 def fmt_change(v: float | None, unit: str) -> str:
     if v is None:
         return "n/a"
-    if unit == "yield":
+    if unit in ("yield", "spread"):
         return f"{v:+.1f}bp"
     if unit == "price":
         return f"{v:+.2f}%"
