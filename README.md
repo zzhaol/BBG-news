@@ -92,9 +92,11 @@ Make a long password (20+ characters, for example 5 random words). Add secret `D
 On the site, open **Morning note**, enter it, and (optional) tick "Remember on this device".
 If you change the password, old notes still need the old password.
 
-### 5. Optional: FRED API key
+### 5. FRED API key (recommended, free)
 
-The pipeline uses FRED's public CSV. If FRED blocks GitHub runners, get a free key at fred.stlouisfed.org and add secret `FRED_API_KEY`.
+FRED's public CSV times out from GitHub runners (seen in CI), so FRED series (SOFR, real yields, breakevens,
+IG/HY OAS, CPI, payrolls) need a free key. Sign up at fred.stlouisfed.org → My Account → API Keys (email only,
+no card). Add secret `FRED_API_KEY`. Without it, the rest of the dashboard still works.
 
 ### 6. First run
 
@@ -151,7 +153,7 @@ Put real sample newsletters as `tests/fixtures/*.eml` to test the cleaner. They 
 | Banner: `gemini HTTP 429` | Free-tier quota. Wait, or set a fallback model / switch provider. |
 | Notice: no newsletters | Check the Gmail filter adds label BBG, and sender domains in `config.yaml`. |
 | Site 404 | Settings → Pages → Source must be "GitHub Actions"; repo must be public on the free plan. |
-| A market source fails | See Pipeline tab. Yahoo sometimes blocks cloud IPs; FRED: add `FRED_API_KEY`. |
+| A market source fails | See Pipeline tab. Yahoo sometimes blocks cloud IPs; FRED needs `FRED_API_KEY`. |
 
 ## Roadmap
 

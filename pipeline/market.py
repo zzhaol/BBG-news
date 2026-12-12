@@ -128,7 +128,10 @@ def fetch_fred(series_id: str, start: date) -> Hist:
         )
         r.raise_for_status()
         return [(o["date"], v) for o in r.json().get("observations", []) if (v := _num(o["value"])) is not None]
-    text = _http_text("https://fred.stlouisfed.org/graph/fredgraph.csv", {"id": series_id, "cosd": start.isoformat()})
+    r = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv", params={"id": series_id, "cosd": start.isoformat()},
+                     headers=UA, timeout=15)
+    r.raise_for_status()
+    text = r.text
     return parse_fred_csv(text)
 
 
@@ -294,11 +297,17 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
             errors["yahoo_missing"] = ", ".join(missing)
 
     def do_fred() -> None:
-        failed = []
+        failed: list[str] = []
+        timeouts = 0
         for i in mcfg.get("fred", []):
+            if timeouts >= 2:  # FRED's public CSV often times out from cloud runners: stop early
+                failed.append(f"{i['id']} (skipped)")
+                continue
             try:
                 hist = fetch_fred(i["id"], start)
+                timeouts = 0
             except Exception as exc:
+                timeouts += isinstance(exc, (requests.Timeout, requests.ConnectionError))
                 failed.append(f"{i['id']} ({type(exc).__name__})")
                 continue
             unit = i["unit"]
@@ -309,7 +318,8 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
             add("f:" + i["id"], {"name": i["name"] + (" YoY %" if i.get("yoy") else " (m/m)" if i.get("diff") else ""),
                                  "group": i["group"], "unit": unit, "source": "FRED"}, hist)
         if failed:
-            errors["fred"] = "failed: " + ", ".join(failed)
+            hint = "" if secret("FRED_API_KEY", required=False) else " Add free FRED_API_KEY secret to fix."
+            errors["fred"] = "failed: " + ", ".join(failed) + hint
 
     def do_ust() -> None:
         daily = fetch_ust_curve(now.date())

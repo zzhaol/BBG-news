@@ -63,3 +63,18 @@ def test_build_survives_all_sources_failing(monkeypatch):
     assert d["series"] == {} and set(d["errors"]) == {"yahoo", "fred", "ust_curve", "jgb_curve", "hkma_hibor"}
     assert "SECRET123" not in str(d["errors"])
     assert market.text_block(d) is None
+
+
+def test_fred_stops_after_two_timeouts(monkeypatch):
+    import requests
+
+    calls = []
+
+    def slow(series_id, start):
+        calls.append(series_id)
+        raise requests.Timeout("slow")
+
+    monkeypatch.setattr(market, "fetch_fred", slow)
+    cfg = {"market": {"fred": [{"id": c, "name": c, "group": "fi", "unit": "yield"} for c in "ABCDE"]}}
+    d = market.build(cfg)
+    assert calls == ["A", "B"] and "E (skipped)" in d["errors"]["fred"]
