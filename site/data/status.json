@@ -1,5 +1,5 @@
 {
- "last_success_utc": null,
+ "last_success_utc": "2026-12-12T09:01:14+00:00",
  "attempts": {
   "2026-12-12": 1
  },
@@ -17,20 +17,46 @@
    "timings_s": {},
    "trigger": "push",
    "finished_at": "2026-12-12T08:32:25+00:00"
+  },
+  {
+   "run_date": "2026-12-12",
+   "started_at": "2026-12-12T09:01:14+00:00",
+   "status": "ok",
+   "stage_failed": null,
+   "error_text": null,
+   "newsletters_ingested": 11,
+   "input_tokens": 106574,
+   "output_tokens": 2326,
+   "model": "gemini/gemini-3.5-flash-lite",
+   "timings_s": {
+    "preflight": 0.0,
+    "ingest": 1.8,
+    "enrich": 13.9,
+    "digest": 37.8,
+    "publish": 0.1
+   },
+   "trigger": "workflow_dispatch",
+   "finished_at": "2026-12-12T09:02:07+00:00"
   }
  ],
  "last_run": {
   "run_date": "2026-12-12",
-  "started_at": "2026-12-12T08:32:25+00:00",
-  "status": "failed",
-  "stage_failed": "preflight",
-  "error_text": "MissingSecret: Secret DIGEST_PASSWORD is not set. Add it in GitHub: Settings > Secrets and variables > Actions > New repository secret (or in .env for local runs).",
-  "newsletters_ingested": 0,
-  "input_tokens": 0,
-  "output_tokens": 0,
-  "model": null,
-  "timings_s": {},
-  "trigger": "push",
-  "finished_at": "2026-12-12T08:32:25+00:00"
+  "started_at": "2026-12-12T09:01:14+00:00",
+  "status": "ok",
+  "stage_failed": null,
+  "error_text": null,
+  "newsletters_ingested": 11,
+  "input_tokens": 106574,
+  "output_tokens": 2326,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "timings_s": {
+   "preflight": 0.0,
+   "ingest": 1.8,
+   "enrich": 13.9,
+   "digest": 37.8,
+   "publish": 0.1
+  },
+  "trigger": "workflow_dispatch",
+  "finished_at": "2026-12-12T09:02:07+00:00"
  }
 }
