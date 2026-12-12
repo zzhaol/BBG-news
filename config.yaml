@@ -52,10 +52,16 @@ market:
     - {symbol: "DX-Y.NYB", name: "DXY",             group: macro,     unit: price}
     - {symbol: "JPY=X",    name: "USDJPY",          group: macro,     unit: price}
     - {symbol: "EURUSD=X", name: "EURUSD",          group: macro,     unit: price}
-    - {symbol: "HKD=X",    name: "USDHKD",          group: macro,     unit: price}
+    - {symbol: "HKD=X",    name: "USDHKD",          group: [macro, chinahk], unit: price}
+    - {symbol: "CNH=X",    name: "USDCNH",          group: [macro, chinahk], unit: price}
+    - {symbol: "CNY=X",    name: "USDCNY",          group: chinahk,   unit: price}
     - {symbol: "ES=F",     name: "S&P 500 future",  group: macro,     unit: price}
     - {symbol: "^N225",    name: "Nikkei 225",      group: macro,     unit: price}
-    - {symbol: "^HSI",     name: "Hang Seng",       group: macro,     unit: price}
+    - {symbol: "^HSI",     name: "Hang Seng",       group: [macro, chinahk], unit: price}
+    - {symbol: "^HSCE",    name: "HS China Enterprises", group: chinahk, unit: price}
+    - {symbol: "HSTECH.HK", name: "Hang Seng Tech", group: chinahk,   unit: price}
+    - {symbol: "000300.SS", name: "CSI 300",        group: chinahk,   unit: price}
+    - {symbol: "^STOXX50E", name: "Euro Stoxx 50",  group: macro,     unit: price}
     - {symbol: "^VIX",     name: "VIX",             group: macro,     unit: price}
     - {symbol: "CL=F",     name: "WTI crude",       group: commodity, unit: price}
     - {symbol: "BZ=F",     name: "Brent crude",     group: commodity, unit: price}
@@ -83,5 +89,24 @@ market:
   ust_curve: true
   # Japan MOF JGB curve CSV. Best-effort.
   jgb_curve: true
-  # HKMA HIBOR fixings. Best-effort.
+  # HKMA: HIBOR, aggregate balance, HKD TWI. Best-effort.
   hkma_hibor: true
+  # China govt bond curve 2/5/10/30y (Eastmoney public data, from ChinaBond).
+  cgb_curve: true
+  # Euro area AAA govt 10y (ECB data API), Bund proxy.
+  ecb_10y: true
+  # China macro (Eastmoney data center, public JSON). Values are % unless unit says.
+  china_macro:
+    - {key: cpi,     name: "China CPI YoY %",        report: RPT_ECONOMY_CPI,   date_field: REPORT_DATE, field: NATIONAL_SAME}
+    - {key: ppi,     name: "China PPI YoY %",        report: RPT_ECONOMY_PPI,   date_field: REPORT_DATE, field: BASE_SAME}
+    - {key: pmi,     name: "China mfg PMI",          report: RPT_ECONOMY_PMI,   date_field: REPORT_DATE, field: MAKE_INDEX, unit: level}
+    - {key: pmi_nm,  name: "China non-mfg PMI",      report: RPT_ECONOMY_PMI,   date_field: REPORT_DATE, field: NMAKE_INDEX, unit: level}
+    - {key: m2,      name: "China M2 YoY %",         report: RPT_ECONOMY_CURRENCY_SUPPLY, date_field: REPORT_DATE, field: BASIC_CURRENCY_SAME}
+    - {key: lpr1y,   name: "China LPR 1y",           report: RPTA_WEB_RATE,     date_field: TRADE_DATE,  field: LPR1Y, unit: yield}
+    - {key: lpr5y,   name: "China LPR 5y",           report: RPTA_WEB_RATE,     date_field: TRADE_DATE,  field: LPR5Y, unit: yield}
+    - {key: exports, name: "China exports YoY %",    report: RPT_ECONOMY_CUSTOMS, date_field: REPORT_DATE, field: EXIT_BASE_SAME}
+    - {key: gdp,     name: "China GDP YoY % (YTD)",  report: RPT_ECONOMY_GDP,   date_field: REPORT_DATE, field: SUM_SAME, freq: Q}
+  # HK macro (Census and Statistics Department open API).
+  hk_macro:
+    - {key: cpi,   name: "HK composite CPI YoY %", table: "510-60001", sv: CC_CM_1920, sv_desc: "Year-on-year % change", freq: M}
+    - {key: unemp, name: "HK unemployment rate % (SA)", table: "210-06101", sv: UR_SA, sv_desc: "%", freq: M3M, filter: {SEX: ""}}
