@@ -14,11 +14,36 @@ CJK = re.compile(r"[぀-ヿ㐀-䶿一-鿿가-힯＀-￯]")
 def estimate_tokens(text: str) -> int:
     """Conservative token estimate. CJK about 1 token/char, other text chars/3.5."""
     cjk = len(CJK.findall(text))
-    return int(cjk * 1.0 + (len(text) - cjk) / 3.5) + 1
+    # Calibrated on real runs: newsletter text tokenizes at about chars/2 (numbers, tickers, names).
+    return int(cjk * 1.2 + (len(text) - cjk) / 2.0) + 1
 
 
 def load_system_prompt() -> str:
     return (ROOT / "prompts" / "digest_system.md").read_text(encoding="utf-8")
+
+
+MD_LINK = re.compile(r"\]\((https?://[^)\s]+)\)")
+REF = re.compile(r"\bL(\d{1,4})\b")
+
+
+def shorten_links(bodies: list[str]) -> tuple[list[str], dict[str, str]]:
+    """Replace long (tracking) URLs with short refs L1, L2 ... to save tokens."""
+    refs: dict[str, str] = {}
+    by_url: dict[str, str] = {}
+
+    def sub(m: re.Match) -> str:
+        url = m.group(1)
+        if url not in by_url:
+            by_url[url] = f"L{len(by_url) + 1}"
+            refs[by_url[url]] = url
+        return f"]({by_url[url]})"
+
+    return [MD_LINK.sub(sub, b) for b in bodies], refs
+
+
+def expand_links(text: str, refs: dict[str, str]) -> str:
+    """Put the full URLs back into the LLM output. Unknown refs stay as they are."""
+    return REF.sub(lambda m: refs.get(m.group(0), m.group(0)), text)
 
 
 def header(nl: Newsletter) -> str:
@@ -40,7 +65,7 @@ def fit_bodies(newsletters: list[Newsletter], budget_tokens: int) -> list[str]:
     return out
 
 
-def build_user_message(run_at: datetime, market_block: str | None, newsletters: list[Newsletter], cfg: dict) -> str:
+def build_user_message(run_at: datetime, market_block: str | None, newsletters: list[Newsletter], cfg: dict) -> tuple[str, dict[str, str]]:
     focus = cfg.get("focus", {})
     head = [
         f"RUN DATE/TIME: {run_at.astimezone(HKT).strftime('%a %d %b %Y %H:%M')} HKT",
@@ -49,25 +74,32 @@ def build_user_message(run_at: datetime, market_block: str | None, newsletters: 
         + "; secondary=" + ", ".join(focus.get("secondary", []))
         + "; demote=" + ", ".join(focus.get("demote", [])),
         "",
+        "LINK FORMAT: article links in the newsletters are written as short refs, e.g. [title](L12). "
+        "In LINKS, write one per line as: title — L12. Use only refs that appear in the input.",
+        "",
         "MARKET DATA SNAPSHOT:",
         market_block or "market data unavailable today",
         "",
         f"NEWSLETTERS ({len(newsletters)}):",
     ]
     fixed = "\n".join(head)
+    short, refs = shorten_links([n.body_text for n in newsletters])
+    letters = [Newsletter(n.gmail_id, n.sender, n.subject, n.received_at_utc, b) for n, b in zip(newsletters, short)]
     sys_tokens = estimate_tokens(load_system_prompt())
     budget = cfg["llm"].get("max_input_tokens", 60000) - estimate_tokens(fixed) - sys_tokens - 500
-    bodies = fit_bodies(newsletters, max(budget - sum(estimate_tokens(header(n)) for n in newsletters), 1000))
+    bodies = fit_bodies(letters, max(budget - sum(estimate_tokens(header(n)) for n in letters), 1000))
     parts = [fixed]
-    for nl, body in zip(newsletters, bodies):
+    for nl, body in zip(letters, bodies):
         parts += ["", header(nl), body]
-    return "\n".join(parts)
+    return "\n".join(parts), refs
 
 
 def make_digest(cfg: dict, run_at: datetime, market_block: str | None, newsletters: list[Newsletter]) -> tuple[LLMResult, int]:
-    user = build_user_message(run_at, market_block, newsletters, cfg)
+    user, refs = build_user_message(run_at, market_block, newsletters, cfg)
     est = estimate_tokens(user)
-    return generate(cfg["llm"], load_system_prompt(), user), est
+    result = generate(cfg["llm"], load_system_prompt(), user)
+    result.text = expand_links(result.text, refs)
+    return result, est
 
 
 def empty_notice(run_at: datetime, start: datetime) -> str:

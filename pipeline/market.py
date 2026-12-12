@@ -89,9 +89,12 @@ def _trim(hist: Hist, days: int) -> Hist:
 def fetch_yahoo(items: list[dict], days: int) -> dict[str, Hist]:
     import yfinance as yf
 
+    import tempfile
+
+    yf.set_tz_cache_location(tempfile.mkdtemp(prefix="yf-tz-"))  # avoid shared sqlite cache locks
     symbols = [i["symbol"] for i in items]
     df = yf.download(symbols, period=f"{max(days // 365 + 1, 1)}y", interval="1d", group_by="ticker",
-                     auto_adjust=False, progress=False, threads=True)
+                     auto_adjust=False, progress=False, threads=False)
     out: dict[str, Hist] = {}
     for s in symbols:
         try:
