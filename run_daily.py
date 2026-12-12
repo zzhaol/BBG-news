@@ -28,7 +28,7 @@ if hasattr(time, "tzset"):
 
 import json
 
-from pipeline import analysis, crypto, digest, gmail, market, store  # noqa: E402
+from pipeline import analysis, crypto, digest, gmail, market, rag, store  # noqa: E402
 from pipeline.config import HKT, ROOT, digest_due, hkt_date, load_config, lookback_start, now_utc, redact, secret  # noqa: E402
 
 log = logging.getLogger("run_daily")
@@ -126,15 +126,24 @@ def main(argv: list[str] | None = None) -> int:
                 log.warning("market data failed, continuing without it: %s", exc)
             done_stage(stage)
 
+            stage = "retrieve"
+            rcfg = cfg.get("rag", {})
+            history = None
+            if rcfg.get("enabled", True):
+                history = rag.retrieve_for(digest.retrieval_query(letters), password, run_date,
+                                           rcfg.get("days", 30), rcfg.get("top_k", 8))
+            run["rag_hits"] = history.count("\n- [") + 1 if history else 0
+            done_stage(stage)
+
             stage = "digest"
-            result, est = digest.make_digest(cfg, run_at, block, letters)
+            result, est = digest.make_digest(cfg, run_at, block, letters, history)
             run.update(model=f"{result.provider}/{result.model}", input_tokens=result.input_tokens or est, output_tokens=result.output_tokens)
             text, kind = result.text, "digest"
             done_stage(stage)
 
             stage = "analysis"
             try:  # best-effort: the note is published even if the cards fail
-                cards, a_in, a_out = analysis.analyze(cfg, block, letters)
+                cards, a_in, a_out = analysis.analyze(cfg, block, letters, history)
                 run["input_tokens"] += a_in
                 run["output_tokens"] += a_out
             except Exception as exc:

@@ -13,6 +13,19 @@ llm:
   max_input_tokens: 60000      # bodies are cut proportionally above this
   temperature: 0.4
 
+# --- Retrieval (RAG) over the archive of past notes and cards ---
+rag:
+  enabled: true
+  days: 30      # how far back to search
+  top_k: 8      # documents added to the prompt
+
+# --- Weekly report (LLM summary of the past week) ---
+weekly:
+  enabled: true
+  day: Sat            # HKT weekday when the report is due
+  time_hkt: "09:00"   # earliest time on that day
+  max_attempts: 3
+
 # --- Gmail ---
 gmail:
   label: BBG

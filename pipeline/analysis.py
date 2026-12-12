@@ -20,12 +20,15 @@ def load_prompt() -> str:
     return (ROOT / "prompts" / "letter_analysis.md").read_text(encoding="utf-8")
 
 
-def build_input(market_block: str | None, letters: list[Newsletter], max_tokens: int) -> str:
+def build_input(market_block: str | None, letters: list[Newsletter], max_tokens: int, history: str | None = None) -> str:
     short, _ = shorten_links([n.body_text for n in letters])
     # Links are not needed here: drop the refs to save tokens.
     short = [re.sub(r"\]\(L\d+\)", "]", b) for b in short]
     heads = [f"=== id={f'N{i + 1}'} | {n.sender} | {n.subject} | {n.received_at_utc.astimezone(HKT):%a %d %b %H:%M} HKT ===" for i, n in enumerate(letters)]
-    fixed = "MARKET DATA SNAPSHOT:\n" + (market_block or "market data unavailable today") + "\n\nNEWSLETTERS:\n"
+    fixed = "MARKET DATA SNAPSHOT:\n" + (market_block or "market data unavailable today") + "\n\n"
+    if history:
+        fixed += "CONTEXT FROM PAST NOTES (for continuity only; in outlook, say if a story continues or reverses):\n" + history + "\n\n"
+    fixed += "NEWSLETTERS:\n"
     tmp = [Newsletter(n.gmail_id, n.sender, n.subject, n.received_at_utc, b) for n, b in zip(letters, short)]
     budget = max_tokens - estimate_tokens(fixed) - estimate_tokens(load_prompt()) - sum(estimate_tokens(h) for h in heads) - 500
     bodies = fit_bodies(tmp, max(budget, 1000))
@@ -82,8 +85,8 @@ def parse(raw: str, letters: list[Newsletter]) -> dict:
     }
 
 
-def analyze(cfg: dict, market_block: str | None, letters: list[Newsletter]) -> tuple[dict, int, int]:
+def analyze(cfg: dict, market_block: str | None, letters: list[Newsletter], history: str | None = None) -> tuple[dict, int, int]:
     llm_cfg = {**cfg["llm"], "temperature": 0.2}
-    user = build_input(market_block, letters, cfg["llm"].get("max_input_tokens", 60000))
+    user = build_input(market_block, letters, cfg["llm"].get("max_input_tokens", 60000), history)
     res = generate(llm_cfg, load_prompt(), user, json_mode=True)
     return parse(res.text, letters), res.input_tokens, res.output_tokens
