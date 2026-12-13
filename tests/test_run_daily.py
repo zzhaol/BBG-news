@@ -75,8 +75,9 @@ def test_not_due_before_0715(env, monkeypatch):
 def test_empty_inbox_publishes_notice(env, monkeypatch):
     tmp, calls, _ = env
     monkeypatch.setattr(gmail, "fetch_newsletters", lambda cfg, start, end=None: [])
+    monkeypatch.setattr(run_daily, "now_utc", lambda: datetime(2026, 12, 10, 23, 30, tzinfo=timezone.utc))  # Fri 07:30 HKT
     assert run_daily.main([]) == 0 and calls["llm"] == 0
-    assert "No newsletters received" in note(tmp)["note"]
+    assert "No newsletters received" in note(tmp, "2026-12-11")["note"]
     assert status(tmp)["last_run"]["status"] == "warning"
 
 
@@ -131,3 +132,26 @@ def test_cards_failure_still_publishes_note(env, monkeypatch):
     n = note(tmp)
     assert n["note"].startswith("FI WRAP") and n["analysis"] is None and "json broke" in n["analysis_error"]
     assert status(tmp)["last_run"]["status"] == "warning"
+
+
+def test_weekend_notice_is_not_a_warning(env, monkeypatch):
+    tmp, calls, _ = env
+    monkeypatch.setattr(gmail, "fetch_newsletters", lambda cfg, start, end=None: [])
+    monkeypatch.setattr(run_daily, "now_utc", lambda: datetime(2026, 12, 13, 0, 30, tzinfo=timezone.utc))  # Sun 08:30 HKT
+    assert run_daily.main([]) == 0
+    assert status(tmp)["last_run"]["status"] == "ok"
+
+
+def test_forced_rerun_keeps_original_window(env, monkeypatch):
+    tmp, calls, _ = env
+    starts = []
+
+    def fetch(cfg, start, end=None):
+        starts.append(start)
+        return [Newsletter("g1", "a@news.bloomberg.com", "s", datetime(2026, 12, 11, 20, tzinfo=timezone.utc), "body")]
+
+    monkeypatch.setattr(gmail, "fetch_newsletters", fetch)
+    assert run_daily.main([]) == 0
+    monkeypatch.setattr(run_daily, "now_utc", lambda: datetime(2026, 12, 12, 9, 0, tzinfo=timezone.utc))  # same HKT day, later
+    assert run_daily.main(["--force"]) == 0
+    assert starts[0] == starts[1]
