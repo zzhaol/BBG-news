@@ -27,6 +27,9 @@ body { margin: 0; background: var(--bg); color: var(--text-primary); font: 14px/
 a { color: var(--series-1); }
 .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 16px 20px 8px; flex-wrap: wrap; }
 .top h1 { margin: 0; font-size: 20px; letter-spacing: .2px; }
+.top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+@media (max-width: 600px) { .top-right { align-items: flex-start; text-align: left; } }
+.copy { color: var(--text-secondary); font-size: 12px; }
 .top .sub, .meta, .hint { color: var(--text-secondary); font-size: 12px; }
 .banner { margin: 0 20px 8px; padding: 10px 12px; border-radius: 6px; font-size: 13px; }
 .banner.crit { background: var(--crit-bg); color: var(--crit); }
