@@ -1,1 +1,12 @@
-[]
+[
+ {
+  "week": "2026-W50",
+  "notes_used": 2,
+  "model": "gemini/gemini-4-hydrogen",
+  "input_tokens": 2555,
+  "output_tokens": 2293,
+  "start": "2026-12-07",
+  "end": "2026-12-13",
+  "created_utc": "2026-12-13T14:53:21+00:00"
+ }
+]
