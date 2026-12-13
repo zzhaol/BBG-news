@@ -1,5 +1,15 @@
 [
  {
+  "date": "2026-12-13",
+  "kind": "notice",
+  "newsletters": 0,
+  "model": null,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "cards": 0,
+  "created_utc": "2026-12-13T00:31:43+00:00"
+ },
+ {
   "date": "2026-12-12",
   "kind": "digest",
   "newsletters": 2,
