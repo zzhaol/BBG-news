@@ -1,4 +1,4 @@
-# FI Market Monitor
+# FICC Radar
 
 A fixed-income market dashboard with a daily AI morning note. It runs 100% on GitHub:
 
