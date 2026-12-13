@@ -57,3 +57,7 @@ def save_digest(run_date: str, blob: dict, meta: dict) -> None:
     index.append({"date": run_date, **meta})
     index.sort(key=lambda e: e["date"], reverse=True)
     _write(INDEX, index)
+
+
+def index_entry(run_date: str) -> dict | None:
+    return next((e for e in _read(INDEX, []) if e.get("date") == run_date), None)

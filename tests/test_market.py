@@ -54,8 +54,11 @@ def test_build_survives_all_sources_failing(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("down api_key=SECRET123")
 
-    for fn in ("fetch_yahoo", "fetch_fred", "fetch_ust_curve", "fetch_jgb_curve", "fetch_hkma"):
+    for fn in ("fetch_yahoo", "fetch_fred", "fetch_ust_curve", "fetch_jgb_curve", "fetch_hkma_raw"):
         monkeypatch.setattr(market, fn, boom)
+    from pipeline import asia
+    for fn in ("eastmoney", "fetch_censtatd", "fetch_ecb_10y"):
+        monkeypatch.setattr(asia, fn, boom)
     cfg = {"market": {"yahoo": [{"symbol": "X", "name": "x", "group": "fi", "unit": "price"}],
                       "fred": [{"id": "A", "name": "a", "group": "fi", "unit": "yield"}],
                       "ust_curve": True, "jgb_curve": True, "hkma_hibor": True}}

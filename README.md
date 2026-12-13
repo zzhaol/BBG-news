@@ -4,9 +4,12 @@ A fixed-income market dashboard with a daily AI morning note. It runs 100% on Gi
 
 - **GitHub Actions** runs the pipeline on a schedule. Nothing runs on your computer.
 - **GitHub Pages** serves the dashboard (static site).
-- **Market data** (rates, curves, spreads, FX, commodities) is public and refreshes about every 30 min.
+- **Market data** (US, Japan, China, HK, Europe: rates, curves, 10y spreads, FX, equities, commodities, macro) is public and refreshes about every 30 min.
 - **Morning note** (07:15 HKT) is built from Bloomberg newsletters in Gmail plus market data, by an LLM.
+  Retrieval (RAG): before the LLM call, a BM25 search over the archive of past notes and newsletter cards adds
+  related context, so the note can say if a story is new, continuing or reversing.
   The note is **encrypted** before it goes in the repo. The site decrypts it in your browser with a password.
+- **Weekly report** (Saturday 09:00 HKT): the LLM sums up the week from the daily notes and the week's market moves.
 
 ```
 Gmail (label BBG, read-only) ─► clean HTML in memory (EN + JA) ─┐
@@ -26,6 +29,7 @@ Yahoo / FRED / US Treasury / Japan MOF / HKMA ─► market.json ───┼─
 ```
 run_daily.py            orchestrator: preflight → ingest → enrich → digest → publish
 run_market.py           market data refresh for the dashboard
+run_weekly.py           weekly report (Sat 09:00 HKT, idempotent per ISO week)
 config.yaml             LLM provider/model, Gmail label, senders, tickers, FRED series
 prompts/digest_system.md  system prompt for the note
 prompts/letter_analysis.md  prompt for the per-newsletter cards
@@ -35,6 +39,9 @@ pipeline/
   market.py             free data sources, each best-effort
   digest.py             prompt build, token estimate (CJK-aware), proportional cut, short link refs
   analysis.py           per-newsletter cards (JSON): effect on 7 markets, plain-language effect, outlook
+  rag.py                BM25 retrieval over decrypted past notes/cards (no vector DB)
+  weekly.py             weekly report (JSON) from the week's notes + weekly moves
+  asia.py               Eastmoney (CGB curve, China macro), HK C&SD, HKMA extras, ECB
   llm.py                provider switch: gemini | anthropic (plain HTTPS, retries, fallback models)
   crypto.py             PBKDF2-SHA256 + AES-256-GCM (same format as site/assets/crypto.js)
   store.py              site/data files (encrypted notes, index, status)
@@ -112,6 +119,7 @@ The site URL shows in Settings → Pages.
 | Market data + deploy | `7,37 * * * *` (about every 30 min) | GitHub cron can start 5-30 min late. |
 | Morning note | from 07:15 HKT (`15 23 * * *` UTC) | Every later run checks "is today's note done?", so a late or dropped cron still gets the note. |
 | Retries | max 3 failed tries per HKT day | then it stops until the next day (no spam). |
+| Weekly report | from Sat 09:00 HKT | once per ISO week; max 3 failed tries; "force_weekly" in Run workflow builds it now. |
 
 - **Idempotent:** if `site/data/digests/YYYY-MM-DD.json` exists, the run does nothing. Use "force" to rebuild.
 - **Window:** newsletters since the last successful note (first run: 26 h; max 7 days).
@@ -124,6 +132,21 @@ The site URL shows in Settings → Pages.
 - **LLM errors:** 3 tries with backoff on 429/5xx/network, then the next model in `fallback_models`.
 - **Market data:** each source is independent; failures show under Pipeline → Data sources. The note says if market data is missing.
 - GitHub disables schedules after 60 days with no repo activity. The daily note commit keeps the repo active.
+
+## Data sources
+
+| Source | What | Key? |
+|---|---|---|
+| Yahoo Finance | UST futures, ^TNX/^TYX, MOVE, VIX, DXY, USDJPY, USDCNH/CNY, EURUSD, USDHKD, S&P, Nikkei, HSI, HSCEI, HS Tech, CSI 300, Euro Stoxx, oil, gas, metals | no |
+| US Treasury | daily par yield curve | no |
+| Japan MOF | JGB curve | no |
+| Eastmoney data center | CGB 2/5/10/30y (ChinaBond), China CPI, PPI, PMI, M2, LPR, exports, GDP | no |
+| HKMA | HIBOR, aggregate balance, HKD TWI | no |
+| HK C&SD | HK CPI, unemployment | no |
+| ECB | euro area AAA 10y (Bund proxy) | no |
+| FRED | SOFR, fed funds, real yields, breakevens, IG/HY OAS, US CPI/PCE/payrolls/claims | free key |
+
+Calculated: UST−JGB, UST−CGB, CGB−JGB, UST−Euro 10y spreads; HIBOR 1M − UST 1M bill; curve slopes.
 
 ## Rebuild a past day
 

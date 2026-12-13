@@ -28,7 +28,7 @@ if hasattr(time, "tzset"):
 
 import json
 
-from pipeline import analysis, crypto, digest, gmail, market, store  # noqa: E402
+from pipeline import analysis, crypto, digest, gmail, market, rag, store  # noqa: E402
 from pipeline.config import HKT, ROOT, digest_due, hkt_date, load_config, lookback_start, now_utc, redact, secret  # noqa: E402
 
 log = logging.getLogger("run_daily")
@@ -86,6 +86,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         end, run_at = None, now
         start = lookback_start(status.get("last_success_utc"), now, cfg["gmail"].get("first_run_lookback_hours", 26))
+        # Forced rebuild of today's note: keep the original window, so the new note
+        # includes every letter of the first one (not only letters since that run).
+        prev = store.index_entry(run_date) if args.force else None
+        if prev and prev.get("window_start_utc"):
+            start = datetime.fromisoformat(prev["window_start_utc"])
 
     run = {"run_date": run_date, "started_at": now.isoformat(timespec="seconds"), "status": "running",
            "stage_failed": None, "error_text": None, "newsletters_ingested": 0, "input_tokens": 0,
@@ -126,15 +131,24 @@ def main(argv: list[str] | None = None) -> int:
                 log.warning("market data failed, continuing without it: %s", exc)
             done_stage(stage)
 
+            stage = "retrieve"
+            rcfg = cfg.get("rag", {})
+            history = None
+            if rcfg.get("enabled", True):
+                history = rag.retrieve_for(digest.retrieval_query(letters), password, run_date,
+                                           rcfg.get("days", 30), rcfg.get("top_k", 8))
+            run["rag_hits"] = history.count("\n- [") + 1 if history else 0
+            done_stage(stage)
+
             stage = "digest"
-            result, est = digest.make_digest(cfg, run_at, block, letters)
+            result, est = digest.make_digest(cfg, run_at, block, letters, history)
             run.update(model=f"{result.provider}/{result.model}", input_tokens=result.input_tokens or est, output_tokens=result.output_tokens)
             text, kind = result.text, "digest"
             done_stage(stage)
 
             stage = "analysis"
             try:  # best-effort: the note is published even if the cards fail
-                cards, a_in, a_out = analysis.analyze(cfg, block, letters)
+                cards, a_in, a_out = analysis.analyze(cfg, block, letters, history)
                 run["input_tokens"] += a_in
                 run["output_tokens"] += a_out
             except Exception as exc:
@@ -152,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
         blob = crypto.encrypt(payload, password)
         store.save_digest(run_date, blob, {
             "kind": kind, "newsletters": run["newsletters_ingested"], "model": run["model"],
+            "window_start_utc": start.isoformat(timespec="seconds"),
             "input_tokens": run["input_tokens"], "output_tokens": run["output_tokens"],
             "cards": len(cards["letters"]) if cards else 0,
             "created_utc": now_utc().isoformat(timespec="seconds"),
@@ -159,7 +174,10 @@ def main(argv: list[str] | None = None) -> int:
         done_stage(stage)
         run["status"] = "ok" if kind == "digest" and not cards_error else "warning"
         if kind == "notice":
-            run["error_text"] = "No newsletters received in window. Check Gmail label/filter."
+            weekend = run_at.astimezone(HKT).weekday() >= 5  # Sat/Sun HKT: few or no letters is normal
+            run["status"] = "ok" if weekend else "warning"
+            run["error_text"] = ("No newsletters in window (normal at weekends)." if weekend
+                                 else "No newsletters received in window. Check Gmail label/filter.")
         elif cards_error:
             run["error_text"] = "Note OK; newsletter cards failed: " + cards_error
         if not args.date:

@@ -1,7 +1,7 @@
 // Minimal SVG line chart with crosshair tooltip. No dependencies.
 // lineChart(el, {series:[{label, color, points:[[x, y]]}], xType:"date"|"cat", xLabels, yFmt})
 const SVGNS = "http://www.w3.org/2000/svg";
-const SERIES_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
+const SERIES_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
 
 function _el(tag, attrs, parent) {
   const e = document.createElementNS(SVGNS, tag);
@@ -32,6 +32,7 @@ function lineChart(el, opts) {
   if (!series.length) { el.innerHTML = '<div class="empty">No data.</div>'; return; }
   const yFmt = opts.yFmt || (v => v.toFixed(2));
   const isDate = opts.xType !== "cat";
+  let lgH = 0;
   if (series.length > 1) {
     const lg = document.createElement("div");
     lg.className = "legend";
@@ -40,8 +41,9 @@ function lineChart(el, opts) {
       lg.insertAdjacentHTML("beforeend", `<span><i style="background:${c}"></i>${s.label}</span>`);
     });
     el.appendChild(lg);
+    lgH = lg.offsetHeight + 6;
   }
-  const W = el.clientWidth || 600, H = (el.clientHeight || 240) - (series.length > 1 ? 24 : 0);
+  const W = el.clientWidth || 600, H = (el.clientHeight || 240) - lgH;
   const m = { l: 8, r: 52, t: 8, b: 22 };
   const svg = _el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": opts.title || "chart" }, el);
   const xs = series.flatMap(s => s.points.map(p => p[0]));
@@ -65,8 +67,10 @@ function lineChart(el, opts) {
       _el("text", { x: X(v), y: H - 6, "text-anchor": i === 0 ? "start" : i === n ? "end" : "middle" }, axis).textContent = _fmtDate(v, x1 - x0);
     }
   } else {
-    (opts.xLabels || []).forEach((lab, i) => {
-      _el("text", { x: X(i), y: H - 6, "text-anchor": "middle" }, axis).textContent = lab;
+    const labs = opts.xLabels || [];
+    const every = Math.max(1, Math.ceil(26 / ((W - m.l - m.r) / Math.max(labs.length - 1, 1))));
+    labs.forEach((lab, i) => {
+      if (i % every === 0 || i === labs.length - 1) _el("text", { x: X(i), y: H - 6, "text-anchor": "middle" }, axis).textContent = lab;
     });
   }
   series.forEach((s, i) => {

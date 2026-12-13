@@ -65,7 +65,8 @@ def fit_bodies(newsletters: list[Newsletter], budget_tokens: int) -> list[str]:
     return out
 
 
-def build_user_message(run_at: datetime, market_block: str | None, newsletters: list[Newsletter], cfg: dict) -> tuple[str, dict[str, str]]:
+def build_user_message(run_at: datetime, market_block: str | None, newsletters: list[Newsletter], cfg: dict,
+                       history: str | None = None) -> tuple[str, dict[str, str]]:
     focus = cfg.get("focus", {})
     head = [
         f"RUN DATE/TIME: {run_at.astimezone(HKT).strftime('%a %d %b %Y %H:%M')} HKT",
@@ -80,8 +81,15 @@ def build_user_message(run_at: datetime, market_block: str | None, newsletters: 
         "MARKET DATA SNAPSHOT:",
         market_block or "market data unavailable today",
         "",
-        f"NEWSLETTERS ({len(newsletters)}):",
     ]
+    if history:
+        head += [
+            "CONTEXT FROM PAST NOTES (retrieved from the archive; use only for continuity: say if a story is new,",
+            "continuing or reversing; never present it as today's news):",
+            history,
+            "",
+        ]
+    head += [f"NEWSLETTERS ({len(newsletters)}):"]
     fixed = "\n".join(head)
     short, refs = shorten_links([n.body_text for n in newsletters])
     letters = [Newsletter(n.gmail_id, n.sender, n.subject, n.received_at_utc, b) for n, b in zip(newsletters, short)]
@@ -94,8 +102,13 @@ def build_user_message(run_at: datetime, market_block: str | None, newsletters: 
     return "\n".join(parts), refs
 
 
-def make_digest(cfg: dict, run_at: datetime, market_block: str | None, newsletters: list[Newsletter]) -> tuple[LLMResult, int]:
-    user, refs = build_user_message(run_at, market_block, newsletters, cfg)
+def retrieval_query(newsletters: list[Newsletter]) -> str:
+    return "\n".join(f"{n.subject}\n{n.body_text[:600]}" for n in newsletters)
+
+
+def make_digest(cfg: dict, run_at: datetime, market_block: str | None, newsletters: list[Newsletter],
+                history: str | None = None) -> tuple[LLMResult, int]:
+    user, refs = build_user_message(run_at, market_block, newsletters, cfg, history)
     est = estimate_tokens(user)
     result = generate(cfg["llm"], load_system_prompt(), user)
     result.text = expand_links(result.text, refs)

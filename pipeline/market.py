@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 import requests
 
+from . import asia
 from .config import SITE_DATA, redact, secret
 
 log = logging.getLogger(__name__)
@@ -58,7 +59,7 @@ def summarize(hist: Hist, unit: str) -> dict:
     def chg(prev: float | None) -> float | None:
         if prev is None:
             return None
-        if unit == "yield":
+        if unit in ("yield", "spread"):
             return round((last - prev) * 100, 1)  # bp
         if unit == "price":
             return round((last / prev - 1) * 100, 2) if prev else None  # %
@@ -255,6 +256,13 @@ def parse_hkma(data: dict) -> dict[str, dict[str, float]]:
     return out
 
 
+def fetch_hkma_raw() -> dict:
+    url = "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity"
+    r = requests.get(url, params={"pagesize": 400, "sortby": "end_of_date", "sortorder": "desc"}, headers=UA, timeout=TIMEOUT)
+    r.raise_for_status()
+    return r.json()
+
+
 def fetch_hkma() -> dict[str, dict[str, float]]:
     url = "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity"
     r = requests.get(url, params={"pagesize": 400, "sortby": "end_of_date", "sortorder": "desc"}, headers=UA, timeout=TIMEOUT)
@@ -278,9 +286,13 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
     errors: dict[str, str] = {}
 
     def add(key: str, meta: dict, hist: Hist) -> None:
-        hist = _trim(hist, days)
+        low_freq = meta.get("freq") in ("M", "Q")
+        hist = _trim(hist, days * 5 if low_freq else days)
         if hist:
-            series[key] = {**meta, **summarize(hist, meta["unit"]), "hist": hist}
+            summ = summarize(hist, meta["unit"])
+            if low_freq:  # monthly data: "1d" = change vs prior release
+                summ.update(chg_1w=None, chg_1m=None)
+            series[key] = {**meta, **summ, "hist": hist}
 
     def guard(name: str, fn: Callable[[], None]) -> None:
         try:
@@ -330,9 +342,10 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
         meta = {"group": "fi", "unit": "yield", "source": "US Treasury"}
         for t, n in ((2, "UST 2y"), (5, "UST 5y"), (10, "UST 10y"), (30, "UST 30y")):
             add(f"ust:{t}y", {**meta, "name": n}, curve_series(daily, t))
+        add("ust:0.0833y", {**meta, "name": "UST 1M bill"}, curve_series(daily, round(1 / 12, 4)))
         two, ten, five, thirty = (dict(curve_series(daily, t)) for t in (2, 10, 5, 30))
-        add("ust:2s10s", {**meta, "name": "UST 2s10s (Treasury)"}, [(d, ten[d] - two[d]) for d in sorted(ten) if d in two])
-        add("ust:5s30s", {**meta, "name": "UST 5s30s (Treasury)"}, [(d, thirty[d] - five[d]) for d in sorted(thirty) if d in five])
+        add("ust:2s10s", {**meta, "unit": "spread", "name": "UST 2s10s (Treasury)"}, [(d, ten[d] - two[d]) for d in sorted(ten) if d in two])
+        add("ust:5s30s", {**meta, "unit": "spread", "name": "UST 5s30s (Treasury)"}, [(d, thirty[d] - five[d]) for d in sorted(thirty) if d in five])
 
     def do_jgb() -> None:
         daily = fetch_jgb_curve()
@@ -342,13 +355,71 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
             add(f"jgb:{t}y", {**meta, "name": n}, curve_series(daily, t))
 
     def do_hkma() -> None:
-        daily = fetch_hkma()
+        raw = fetch_hkma_raw()
+        daily = parse_hkma(raw)
+        if not daily:
+            raise ValueError("HKMA: no HIBOR fields in response")
         last = max(daily)
         curves["hibor"] = {"name": "HIBOR fixings", "source": "HKMA", "date": last,
                            "tenors": list(daily[last]), "lines": [{"label": last, "values": list(daily[last].values())}]}
-        meta = {"group": "fi", "unit": "yield", "source": "HKMA"}
-        for t in ("1M", "3M"):
+        meta = {"group": ["fi", "chinahk"], "unit": "yield", "source": "HKMA"}
+        for t in ("O/N", "1M", "3M"):
             add(f"hibor:{t}", {**meta, "name": f"HIBOR {t}"}, [(d, daily[d][t]) for d in sorted(daily) if t in daily[d]])
+        extra = asia.hkma_fields(raw, ["closing_balance", "twi"])
+        add("hkma:aggbal", {"group": "chinahk", "unit": "level", "source": "HKMA", "name": "HK aggregate balance (HK$ mn)"}, extra["closing_balance"])
+        add("hkma:twi", {"group": "chinahk", "unit": "price", "source": "HKMA", "name": "HKD trade-weighted index"}, extra["twi"])
+
+    def do_cgb() -> None:
+        daily = asia.fetch_cgb()
+        curves["cgb"] = {"name": "China govt bond curve", "source": "Eastmoney (ChinaBond)", **curve_view(daily)}
+        meta = {"group": ["fi", "chinahk"], "unit": "yield", "source": "Eastmoney"}
+        for t in (2, 5, 10, 30):
+            add(f"cgb:{t}y", {**meta, "name": f"CGB {t}y"}, curve_series(daily, t))
+        ten, two = dict(curve_series(daily, 10)), dict(curve_series(daily, 2))
+        add("cgb:2s10s", {**meta, "unit": "spread", "name": "CGB 2s10s"}, [(d, ten[d] - two[d]) for d in sorted(ten) if d in two])
+
+    def do_china_macro() -> None:
+        failed = []
+        for i in mcfg.get("china_macro", []):
+            try:
+                rows = asia.eastmoney(i["report"], i["date_field"])
+                hist = asia.em_series(rows, i["date_field"], i["field"])
+                if not hist:
+                    raise ValueError(f"no values in {i['field']}")
+                add("cn:" + i["key"], {"name": i["name"], "group": "chinahk", "unit": i.get("unit", "pct"),
+                                       "source": "Eastmoney (NBS/PBOC)", "freq": i.get("freq", "M")}, hist)
+            except Exception as exc:
+                failed.append(f"{i['key']} ({type(exc).__name__}: {str(exc)[:80]})")
+        if failed:
+            errors["china_macro"] = "failed: " + "; ".join(failed)
+
+    def do_hk_macro() -> None:
+        failed = []
+        cache: dict[str, dict] = {}
+        for i in mcfg.get("hk_macro", []):
+            try:
+                data = cache.get(i["table"]) or cache.setdefault(i["table"], asia.fetch_censtatd(i["table"]))
+                hist = asia.parse_censtatd(data, i["sv"], i["sv_desc"], i["freq"], i.get("filter"))
+                add("hk:" + i["key"], {"name": i["name"], "group": "chinahk", "unit": i.get("unit", "pct"),
+                                       "source": "HK C&SD", "freq": "M"}, hist)
+            except Exception as exc:
+                failed.append(f"{i['key']} ({type(exc).__name__}: {str(exc)[:300]})")
+        if failed:
+            errors["hk_macro"] = "failed: " + "; ".join(failed)
+
+    def do_ecb() -> None:
+        add("ecb:10y", {"group": "fi", "unit": "yield", "source": "ECB", "name": "Euro AAA govt 10y (Bund proxy)"},
+            asia.fetch_ecb_10y(start.isoformat()))
+
+    def do_spreads() -> None:
+        meta = {"group": ["fi", "chinahk"], "unit": "spread", "source": "Calculated"}
+        pairs = [("ust:10y", "jgb:10y", "UST 10y − JGB 10y"), ("ust:10y", "cgb:10y", "UST 10y − CGB 10y"),
+                 ("cgb:10y", "jgb:10y", "CGB 10y − JGB 10y"), ("ust:10y", "ecb:10y", "UST 10y − Euro AAA 10y")]
+        for a, b, name in pairs:
+            if a in series and b in series:
+                add(f"spr:{a.split(':')[0]}-{b.split(':')[0]}", {**meta, "name": name}, asia.spread(series[a]["hist"], series[b]["hist"]))
+        if "hibor:1M" in series and "ust:0.0833y" in series:
+            add("spr:hibor-usd1m", {**meta, "name": "HIBOR 1M − UST 1M bill"}, asia.spread(series["hibor:1M"]["hist"], series["ust:0.0833y"]["hist"]))
 
     guard("yahoo", do_yahoo)
     guard("fred", do_fred)
@@ -358,6 +429,13 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
         guard("jgb_curve", do_jgb)
     if mcfg.get("hkma_hibor"):
         guard("hkma_hibor", do_hkma)
+    if mcfg.get("cgb_curve"):
+        guard("cgb_curve", do_cgb)
+    if mcfg.get("ecb_10y"):
+        guard("ecb_10y", do_ecb)
+    guard("china_macro", do_china_macro)
+    guard("hk_macro", do_hk_macro)
+    guard("spreads", do_spreads)
 
     return {"generated_utc": now.isoformat(timespec="seconds"), "series": series, "curves": curves, "errors": errors}
 
@@ -370,7 +448,7 @@ def save(data: dict) -> None:
 def fmt_change(v: float | None, unit: str) -> str:
     if v is None:
         return "n/a"
-    if unit == "yield":
+    if unit in ("yield", "spread"):
         return f"{v:+.1f}bp"
     if unit == "price":
         return f"{v:+.2f}%"
@@ -380,12 +458,16 @@ def fmt_change(v: float | None, unit: str) -> str:
 def text_block(data: dict) -> str | None:
     """Compact plain-text table for the LLM prompt."""
     rows = []
-    for group in ("fi", "macro", "commodity"):
-        for s in data.get("series", {}).values():
-            if s["group"] != group:
+    seen = set()
+    for group in ("fi", "chinahk", "macro", "commodity"):
+        for key, s in data.get("series", {}).items():
+            groups = s["group"] if isinstance(s["group"], list) else [s["group"]]
+            if group not in groups or key in seen:
                 continue
+            seen.add(key)
+            lab = "vs prior" if s.get("freq") in ("M", "Q") else "1d"
             rows.append(
-                f"{s['name'][:26]:<26} {s['last']:>10.3f}  1d {fmt_change(s.get('chg_1d'), s['unit']):>9}  "
+                f"{s['name'][:30]:<30} {s['last']:>10.3f}  {lab} {fmt_change(s.get('chg_1d'), s['unit']):>9}  "
                 f"1w {fmt_change(s.get('chg_1w'), s['unit']):>9}  ({s['last_date']}, {s['source']})"
             )
     if not rows:
