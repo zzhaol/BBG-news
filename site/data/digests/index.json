@@ -1,5 +1,16 @@
 [
  {
+  "date": "2026-12-14",
+  "kind": "digest",
+  "newsletters": 4,
+  "model": "gemini/gemini-4-hydrogen",
+  "window_start_utc": "2026-12-13T00:31:43+00:00",
+  "input_tokens": 22160,
+  "output_tokens": 2851,
+  "cards": 4,
+  "created_utc": "2026-12-14T05:02:16+00:00"
+ },
+ {
   "date": "2026-12-13",
   "kind": "notice",
   "newsletters": 0,

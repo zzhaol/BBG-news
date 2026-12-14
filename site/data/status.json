@@ -1,5 +1,5 @@
 {
- "last_success_utc": "2026-12-13T00:31:43+00:00",
+ "last_success_utc": "2026-12-14T04:59:51+00:00",
  "attempts": {
   "2026-12-12": 1
  },
@@ -76,25 +76,53 @@
    },
    "trigger": "schedule",
    "finished_at": "2026-12-13T00:31:43+00:00"
+  },
+  {
+   "run_date": "2026-12-14",
+   "started_at": "2026-12-14T04:59:51+00:00",
+   "status": "ok",
+   "stage_failed": null,
+   "error_text": null,
+   "newsletters_ingested": 4,
+   "input_tokens": 22160,
+   "output_tokens": 2851,
+   "model": "gemini/gemini-4-hydrogen",
+   "timings_s": {
+    "preflight": 0.0,
+    "ingest": 1.2,
+    "enrich": 70.6,
+    "retrieve": 0.2,
+    "digest": 37.5,
+    "analysis": 35.5,
+    "publish": 0.1
+   },
+   "trigger": "schedule",
+   "rag_hits": 2,
+   "finished_at": "2026-12-14T05:02:16+00:00"
   }
  ],
  "last_run": {
-  "run_date": "2026-12-13",
-  "started_at": "2026-12-13T00:31:43+00:00",
-  "status": "warning",
+  "run_date": "2026-12-14",
+  "started_at": "2026-12-14T04:59:51+00:00",
+  "status": "ok",
   "stage_failed": null,
-  "error_text": "No newsletters received in window. Check Gmail label/filter.",
-  "newsletters_ingested": 0,
-  "input_tokens": 0,
-  "output_tokens": 0,
-  "model": null,
+  "error_text": null,
+  "newsletters_ingested": 4,
+  "input_tokens": 22160,
+  "output_tokens": 2851,
+  "model": "gemini/gemini-4-hydrogen",
   "timings_s": {
    "preflight": 0.0,
-   "ingest": 0.3,
+   "ingest": 1.2,
+   "enrich": 70.6,
+   "retrieve": 0.2,
+   "digest": 37.5,
+   "analysis": 35.5,
    "publish": 0.1
   },
   "trigger": "schedule",
-  "finished_at": "2026-12-13T00:31:43+00:00"
+  "rag_hits": 2,
+  "finished_at": "2026-12-14T05:02:16+00:00"
  },
  "weekly": {
   "attempts": {},
