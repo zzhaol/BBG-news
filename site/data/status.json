@@ -1,5 +1,5 @@
 {
- "last_success_utc": "2026-12-16T07:20:33+00:00",
+ "last_success_utc": "2026-12-17T00:00:36+00:00",
  "attempts": {
   "2026-12-12": 1
  },
@@ -145,30 +145,53 @@
    "trigger": "workflow_dispatch",
    "rag_hits": 7,
    "finished_at": "2026-12-16T07:24:26+00:00"
+  },
+  {
+   "run_date": "2026-12-17",
+   "started_at": "2026-12-17T00:00:36+00:00",
+   "status": "ok",
+   "stage_failed": null,
+   "error_text": null,
+   "newsletters_ingested": 12,
+   "input_tokens": 53387,
+   "output_tokens": 5334,
+   "model": "gemini/gemini-4-hydrogen",
+   "timings_s": {
+    "preflight": 0.0,
+    "ingest": 2.7,
+    "enrich": 95.5,
+    "retrieve": 0.3,
+    "digest": 32.1,
+    "analysis": 38.2,
+    "publish": 0.1
+   },
+   "trigger": "workflow_dispatch",
+   "rag_hits": 6,
+   "finished_at": "2026-12-17T00:03:25+00:00"
   }
  ],
  "last_run": {
-  "run_date": "2026-12-16",
-  "started_at": "2026-12-16T07:20:33+00:00",
+  "run_date": "2026-12-17",
+  "started_at": "2026-12-17T00:00:36+00:00",
   "status": "ok",
   "stage_failed": null,
   "error_text": null,
-  "newsletters_ingested": 13,
-  "input_tokens": 58213,
-  "output_tokens": 4929,
+  "newsletters_ingested": 12,
+  "input_tokens": 53387,
+  "output_tokens": 5334,
   "model": "gemini/gemini-4-hydrogen",
   "timings_s": {
    "preflight": 0.0,
-   "ingest": 2.2,
-   "enrich": 26.6,
+   "ingest": 2.7,
+   "enrich": 95.5,
    "retrieve": 0.3,
-   "digest": 157.8,
-   "analysis": 46.6,
+   "digest": 32.1,
+   "analysis": 38.2,
    "publish": 0.1
   },
   "trigger": "workflow_dispatch",
-  "rag_hits": 7,
-  "finished_at": "2026-12-16T07:24:26+00:00"
+  "rag_hits": 6,
+  "finished_at": "2026-12-17T00:03:25+00:00"
  },
  "weekly": {
   "attempts": {},
