@@ -42,7 +42,7 @@ focus:
 # --- Market data (all free, no key needed). Each source is best-effort. ---
 market:
   history_days: 400
-  # Yahoo Finance tickers. group: fi | macro | commodity
+  # Yahoo Finance tickers. group: fi | macro | chinahk | commodity | energy
   yahoo:
     - {symbol: "ZN=F",     name: "UST 10y future",  group: fi,        unit: price}
     - {symbol: "ZB=F",     name: "UST bond future", group: fi,        unit: price}
@@ -66,6 +66,8 @@ market:
     - {symbol: "CL=F",     name: "WTI crude",       group: commodity, unit: price}
     - {symbol: "BZ=F",     name: "Brent crude",     group: commodity, unit: price}
     - {symbol: "NG=F",     name: "US natural gas",  group: commodity, unit: price}
+    - {symbol: "TTF=F",    name: "TTF gas, Dutch (EUR/MWh)", group: energy, unit: price}
+    - {symbol: "CO2.L",    name: "EUA carbon (EUR/t, ETC proxy)", group: energy, unit: price}
     - {symbol: "GC=F",     name: "Gold",            group: commodity, unit: price}
     - {symbol: "SI=F",     name: "Silver",          group: commodity, unit: price}
     - {symbol: "HG=F",     name: "Copper",          group: commodity, unit: price}
@@ -95,6 +97,9 @@ market:
   cgb_curve: true
   # Euro area AAA govt 10y (ECB data API), Bund proxy.
   ecb_10y: true
+  # EU energy tab: German day-ahead power (Energy-Charts) and EU gas storage
+  # (GIE AGSI, needs free AGSI_API_KEY secret). TTF and EUA come from Yahoo above.
+  energy: true
   # China macro (Eastmoney data center, public JSON). Values are % unless unit says.
   china_macro:
     - {key: cpi,     name: "China CPI YoY %",        report: RPT_ECONOMY_CPI,   date_field: REPORT_DATE, field: NATIONAL_SAME}
@@ -110,3 +115,10 @@ market:
   hk_macro:
     - {key: cpi,   name: "HK composite CPI YoY %", table: "510-60001", sv: CC_CM_1920, sv_desc: "Year-on-year % change", freq: M}
     - {key: unemp, name: "HK unemployment rate % (SA)", table: "210-06101", sv: SAUR, sv_desc: "(%)", freq: M3M, filter: {SEX: ""}}
+
+# --- EU energy desk note (LLM, once a day on weekdays; public data only) ---
+energy_note:
+  enabled: true
+  time_hkt: "07:30"   # earliest time; European data of the previous day is final by then
+  weekdays_only: true
+  max_attempts: 3

@@ -21,9 +21,13 @@ on:
         description: "Build this week's weekly report now"
         type: boolean
         default: false
+      force_energy:
+        description: "Build today's EU energy note now"
+        type: boolean
+        default: false
   push:
     branches: [main]
-    paths: ["site/**", "pipeline/**", "config.yaml", "prompts/**", ".github/workflows/update.yml"]
+    paths: ["site/**", "pipeline/**", "config.yaml", "prompts/**", "run_*.py", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -74,7 +78,18 @@ jobs:
         continue-on-error: true
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          AGSI_API_KEY: ${{ secrets.AGSI_API_KEY }}
         run: python run_market.py
+
+      - name: EU energy note (weekdays from 07:30 HKT; skips if done)
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DIGEST_PASSWORD: ${{ secrets.DIGEST_PASSWORD }}
+          FORCE: ${{ inputs.force_energy }}
+        run: |
+          if [ "$FORCE" = "true" ]; then python run_energy.py --force; else python run_energy.py; fi
 
       - name: Weekly report (Sat 09:00 HKT; skips if not due or done)
         id: weekly
@@ -92,7 +107,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data/digests site/data/weekly site/data/status.json 2>/dev/null || git add site/data/digests site/data/status.json
+          git add site/data/digests site/data/weekly site/data/energy site/data/status.json 2>/dev/null || git add site/data/digests site/data/status.json
           if git diff --cached --quiet; then echo "No changes."; exit 0; fi
           git commit -m "data: notes / weekly / run log $(TZ=Asia/Hong_Kong date +%F)"
           for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

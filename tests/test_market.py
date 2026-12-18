@@ -59,11 +59,16 @@ def test_build_survives_all_sources_failing(monkeypatch):
     from pipeline import asia
     for fn in ("eastmoney", "fetch_censtatd", "fetch_ecb_10y"):
         monkeypatch.setattr(asia, fn, boom)
+    from pipeline import energy
+    for fn in ("fetch_de_dayahead", "fetch_agsi"):
+        monkeypatch.setattr(energy, fn, boom)
+    monkeypatch.setenv("AGSI_API_KEY", "SECRET123")
     cfg = {"market": {"yahoo": [{"symbol": "X", "name": "x", "group": "fi", "unit": "price"}],
                       "fred": [{"id": "A", "name": "a", "group": "fi", "unit": "yield"}],
                       "ust_curve": True, "jgb_curve": True, "hkma_hibor": True}}
     d = market.build(cfg)
-    assert d["series"] == {} and set(d["errors"]) == {"yahoo", "fred", "ust_curve", "jgb_curve", "hkma_hibor"}
+    assert d["series"] == {} and set(d["errors"]) == {"yahoo", "fred", "ust_curve", "jgb_curve", "hkma_hibor", "energy_power", "energy_storage"}
+    assert d["energy"]["risk"]["score"] == 0 and len(d["energy"]["risk"]["missing"]) == 5
     assert "SECRET123" not in str(d["errors"])
     assert market.text_block(d) is None
 
