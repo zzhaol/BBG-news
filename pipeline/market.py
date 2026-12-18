@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 import requests
 
-from . import asia
+from . import asia, energy
 from .config import SITE_DATA, redact, secret
 
 log = logging.getLogger(__name__)
@@ -284,6 +284,7 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
     series: dict[str, dict] = {}
     curves: dict[str, dict] = {}
     errors: dict[str, str] = {}
+    raw_yahoo: dict[str, Hist] = {}
 
     def add(key: str, meta: dict, hist: Hist) -> None:
         low_freq = meta.get("freq") in ("M", "Q")
@@ -304,6 +305,7 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
     def do_yahoo() -> None:
         items = mcfg.get("yahoo", [])
         got = fetch_yahoo(items, days)
+        raw_yahoo.update(got)
         for i in items:
             if i["symbol"] in got:
                 add("y:" + i["symbol"], {"name": i["name"], "group": i["group"], "unit": i["unit"], "source": "Yahoo Finance"}, got[i["symbol"]])
@@ -436,8 +438,15 @@ def build(cfg: dict, now: datetime | None = None) -> dict:
     guard("china_macro", do_china_macro)
     guard("hk_macro", do_hk_macro)
     guard("spreads", do_spreads)
+    energy_block = None
+    if mcfg.get("energy", True):
+        try:
+            energy_block = energy.build_into(add, raw_yahoo, now, errors, guard)
+        except Exception as exc:
+            errors["energy"] = redact(f"{type(exc).__name__}: {exc}")[:240]
 
-    return {"generated_utc": now.isoformat(timespec="seconds"), "series": series, "curves": curves, "errors": errors}
+    return {"generated_utc": now.isoformat(timespec="seconds"), "series": series, "curves": curves, "errors": errors,
+            "energy": energy_block}
 
 
 def save(data: dict) -> None:
@@ -459,7 +468,7 @@ def text_block(data: dict) -> str | None:
     """Compact plain-text table for the LLM prompt."""
     rows = []
     seen = set()
-    for group in ("fi", "chinahk", "macro", "commodity"):
+    for group in ("fi", "chinahk", "macro", "commodity", "energy"):
         for key, s in data.get("series", {}).items():
             groups = s["group"] if isinstance(s["group"], list) else [s["group"]]
             if group not in groups or key in seen:

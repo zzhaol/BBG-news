@@ -1,5 +1,6 @@
 // Minimal SVG line chart with crosshair tooltip. No dependencies.
-// lineChart(el, {series:[{label, color, points:[[x, y]]}], xType:"date"|"cat", xLabels, yFmt})
+// lineChart(el, {series:[{label, color, points:[[x, y]]}], xType:"date"|"cat", xLabels, yFmt,
+//            band:{label, color, lo:[[x, y]], hi:[[x, y]]}})  band = shaded min-max range behind the lines
 const SVGNS = "http://www.w3.org/2000/svg";
 const SERIES_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
 
@@ -32,14 +33,16 @@ function lineChart(el, opts) {
   if (!series.length) { el.innerHTML = '<div class="empty">No data.</div>'; return; }
   const yFmt = opts.yFmt || (v => v.toFixed(2));
   const isDate = opts.xType !== "cat";
+  const band = opts.band && opts.band.lo && opts.band.lo.length ? opts.band : null;
   let lgH = 0;
-  if (series.length > 1) {
+  if (series.length > 1 || band) {
     const lg = document.createElement("div");
     lg.className = "legend";
     series.forEach((s, i) => {
       const c = s.color || SERIES_COLORS[i];
       lg.insertAdjacentHTML("beforeend", `<span><i style="background:${c}"></i>${s.label}</span>`);
     });
+    if (band) lg.insertAdjacentHTML("beforeend", `<span><i style="background:${band.color || "var(--text-secondary)"};opacity:.35;height:10px"></i>${band.label || "range"}</span>`);
     el.appendChild(lg);
     lgH = lg.offsetHeight + 6;
   }
@@ -48,6 +51,7 @@ function lineChart(el, opts) {
   const svg = _el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": opts.title || "chart" }, el);
   const xs = series.flatMap(s => s.points.map(p => p[0]));
   const ys = series.flatMap(s => s.points.map(p => p[1]).filter(v => v != null));
+  if (band) [...band.lo, ...band.hi].forEach(p => { if (p[1] != null) { ys.push(p[1]); xs.push(p[0]); } });
   const x0 = Math.min(...xs), x1 = Math.max(...xs);
   let y0 = Math.min(...ys), y1 = Math.max(...ys);
   const pad = (y1 - y0) * 0.08 || Math.abs(y0) * 0.02 || 1;
@@ -72,6 +76,11 @@ function lineChart(el, opts) {
     labs.forEach((lab, i) => {
       if (i % every === 0 || i === labs.length - 1) _el("text", { x: X(i), y: H - 6, "text-anchor": "middle" }, axis).textContent = lab;
     });
+  }
+  if (band) {
+    const lo = band.lo.filter(p => p[1] != null), hi = band.hi.filter(p => p[1] != null).reverse();
+    const d = [...lo, ...hi].map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("") + "Z";
+    _el("path", { d, fill: band.color || "var(--text-secondary)", "fill-opacity": 0.18, stroke: "none" }, svg);
   }
   series.forEach((s, i) => {
     const c = s.color || SERIES_COLORS[i];

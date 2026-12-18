@@ -107,7 +107,13 @@ FRED's public CSV times out from GitHub runners (seen in CI), so FRED series (SO
 IG/HY OAS, CPI, payrolls) need a free key. Sign up at fred.stlouisfed.org → My Account → API Keys (email only,
 no card). Add secret `FRED_API_KEY`. Without it, the rest of the dashboard still works.
 
-### 6. First run
+### 6. GIE AGSI key for EU gas storage (free)
+
+The **EU energy** tab needs EU gas storage from GIE AGSI. Register at agsi.gie.eu (email only, no card),
+copy the API key from your account page, and add secret `AGSI_API_KEY`. Without it, the tab still shows
+gas, carbon and power, and the storage part says "no data".
+
+### 7. First run
 
 Actions → **Update site** → Run workflow. Tick "Build the morning note now" to test the note at once.
 The site URL shows in Settings → Pages.
@@ -119,6 +125,7 @@ The site URL shows in Settings → Pages.
 | Market data + deploy | `7,37 * * * *` (about every 30 min) | GitHub cron can start 5-30 min late. |
 | Morning note | from 07:15 HKT (`15 23 * * *` UTC) | Every later run checks "is today's note done?", so a late or dropped cron still gets the note. |
 | Retries | max 3 failed tries per HKT day | then it stops until the next day (no spam). |
+| EU energy note | weekdays from 07:30 HKT | once per day; max 3 failed tries; "force_energy" in Run workflow builds it now. Public data, not encrypted. |
 | Weekly report | from Sat 09:00 HKT | once per ISO week; max 3 failed tries; "force_weekly" in Run workflow builds it now. |
 
 - **Idempotent:** if `site/data/digests/YYYY-MM-DD.json` exists, the run does nothing. Use "force" to rebuild.
@@ -145,8 +152,16 @@ The site URL shows in Settings → Pages.
 | HK C&SD | HK CPI, unemployment | no |
 | ECB | euro area AAA 10y (Bund proxy) | no |
 | FRED | SOFR, fed funds, real yields, breakevens, IG/HY OAS, US CPI/PCE/payrolls/claims | free key |
+| Yahoo Finance | TTF gas (TTF=F), EUA carbon proxy (CO2.L, SparkChange physical EUA ETC) | no |
+| Energy-Charts (Fraunhofer ISE) | German/Lux day-ahead power, daily base average | no |
+| GIE AGSI | EU gas storage % full (6 years, for the 5-year seasonal range) | free key |
 
 Calculated: UST−JGB, UST−CGB, CGB−JGB, UST−Euro 10y spreads; HIBOR 1M − UST 1M bill; curve slopes.
+EU energy: TTF 30d realised vol, gas plant cost (2 × TTF + 0.4 × EUA), clean spark spread, storage gap to the
+5-year average, and a rule-based 0-10 risk score. Only automatic sources are used; German forward power has no
+free source and is not shown. The EU energy idea comes from Clifford Pang's
+[European Cross-Commodity Risk Monitor](https://github.com/cliffordpang0/EU-energy-data-LLM-automation) (MIT);
+this is a new implementation.
 
 ## Rebuild a past day
 

@@ -1,0 +1,83 @@
+import json
+from datetime import date, datetime, timedelta, timezone
+
+from pipeline import energy, energy_note
+
+
+def test_energy_charts_daily_base_average():
+    start = datetime(2026, 12, 14, 23, 0, tzinfo=timezone.utc)  # 00:00 Berlin on 15 Dec
+    ts = [int((start + timedelta(minutes=15 * i)).timestamp()) for i in range(96 + 10)]
+    px = [100.0] * 96 + [50.0] * 10  # 10 quarter-hours of next day = partial day, dropped
+    out = energy.parse_energy_charts({"unix_seconds": ts, "price": px})
+    assert out == [("2026-12-15", 100.0)]
+
+
+def test_agsi_parse_skips_bad_rows():
+    rows = [{"gasDayStart": "2026-12-15", "full": "71.2"}, {"gasDayStart": "2026-12-14", "full": "-"}, {"gasDayStart": "2026-12-13", "full": 72}]
+    assert energy.parse_agsi(rows) == [("2026-12-13", 72.0), ("2026-12-15", 71.2)]
+
+
+def test_spark_spread_uses_last_known_gas_and_carbon():
+    power = [("2026-12-14", 120.0), ("2026-12-15", 100.0)]  # 15th: no gas price that day (holiday)
+    gas = [("2026-12-14", 40.0)]
+    carbon = [("2026-12-14", 80.0)]
+    assert energy.spark_spread(power, gas, carbon) == [("2026-12-14", 8.0), ("2026-12-15", -12.0)]
+    assert energy.gen_cost(gas, carbon) == [("2026-12-14", 112.0)]
+
+
+def test_realized_vol_flat_is_zero_and_length():
+    hist = [((date(2026, 1, 1) + timedelta(days=i)).isoformat(), 50.0 * (1.01 if i % 2 else 1.0)) for i in range(40)]
+    vol = energy.realized_vol(hist)
+    assert len(vol) == 39 - 30 + 1 and vol[-1][1] > 0
+    assert energy.realized_vol([(f"2026-01-{i + 1:02d}", 10.0) for i in range(31)])[-1][1] == 0.0
+
+
+def _storage(years):
+    out = []
+    for y in years:
+        d = date(y, 1, 1)
+        while d.year == y and d <= date(2026, 12, 15):
+            out.append((d.isoformat(), 50.0 + (y - 2020)))
+            d += timedelta(days=1)
+    return out
+
+
+def test_seasonal_and_deviation():
+    st = _storage(range(2020, 2027))
+    s = energy.seasonal(st)
+    assert s["year"] == 2026 and "2026-02-29" not in s["dates"]
+    i = s["dates"].index("2026-12-15")
+    assert s["current"][i] == 56.0 and s["avg"][i] == 53.0 and s["min"][i] == 51.0 and s["max"][i] == 55.0
+    assert s["current"][s["dates"].index("2026-12-31")] is None  # future days have no value
+    dev = dict(energy.deviation(st))
+    assert dev["2026-12-15"] == 3.0
+
+
+def test_risk_score_levels_and_missing():
+    ttf = [(f"2026-12-{i:02d}", 30.0 + i) for i in range(1, 16)]  # last is the 1y high
+    vol = [("2026-12-15", 60.0)]
+    dev = [("2026-12-15", -12.0)]
+    eua = [("2026-11-15", 70.0), ("2026-12-15", 80.0)]
+    spark = [("2026-12-15", -5.0)]
+    r = energy.risk_score(ttf, vol, dev, eua, spark)
+    assert r["score"] == 10 and r["level"] == "CRITICAL" and not r["missing"]
+    r2 = energy.risk_score(ttf, [], [], [], [])
+    assert r2["score"] == 2 and r2["level"] == "LOW" and set(r2["missing"]) == {"Gas volatility", "Gas storage", "Carbon", "Spark spread"}
+
+
+def test_energy_note_parse_and_due():
+    raw = json.dumps({"headline": "Gas firm", "overview": "x", "drivers": [{"name": "Storage", "text": "low"}], "risk": "r",
+                      "view": {"market": "TTF", "direction": "BULLISH", "conviction": "very"}, "watch": ["a", "b"]})
+    n = energy_note.parse("```json\n" + raw + "\n```")
+    assert n["view"]["direction"] == "bullish" and n["view"]["conviction"] == "low" and n["drivers"][0]["name"] == "Storage"
+    cfg = {"time_hkt": "07:30", "weekdays_only": True}
+    assert energy_note.due(datetime(2026, 12, 15, 0, 0, tzinfo=timezone.utc), cfg)        # Tue 08:00 HKT
+    assert not energy_note.due(datetime(2026, 12, 14, 23, 0, tzinfo=timezone.utc), cfg)   # Tue 07:00 HKT
+    assert not energy_note.due(datetime(2026, 12, 19, 3, 0, tzinfo=timezone.utc), cfg)    # Sat
+
+
+def test_inputs_text_marks_missing():
+    market = {"series": {"y:TTF=F": {"name": "TTF", "last": 40.0, "last_date": "2026-12-15", "unit": "price", "chg_1d": 1.0}},
+              "energy": {"risk": energy.risk_score([("2026-12-15", 40.0)], [], [], [], [])}}
+    text, facts = energy_note.inputs_text(market)
+    assert "en:storage: missing" in text and "RISK SCORE" in text and facts["y:TTF=F"]["last"] == 40.0

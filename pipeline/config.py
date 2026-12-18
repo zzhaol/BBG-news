@@ -77,7 +77,7 @@ def lookback_start(last_success_utc: str | None, now: datetime, hours: int) -> d
 
 
 SECRET_NAMES = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET",
-                "GMAIL_REFRESH_TOKEN", "DIGEST_PASSWORD", "FRED_API_KEY")
+                "GMAIL_REFRESH_TOKEN", "DIGEST_PASSWORD", "FRED_API_KEY", "AGSI_API_KEY")
 
 
 def redact(text: str) -> str:

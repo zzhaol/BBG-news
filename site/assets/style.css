@@ -133,3 +133,16 @@ footer { color: var(--text-secondary); font-size: 12px; padding: 16px 20px 28px;
 .movebars .neg i, .movebars .pos i { display: block; height: 100%; border-radius: 3px; }
 .movebars .neg i { background: var(--down-fill); } .movebars .pos i { background: var(--up-fill); }
 .movebars .val { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* EU energy risk score */
+.riskhead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.riskhead .score { font-size: 40px; font-variant-numeric: tabular-nums; line-height: 1; }
+.riskhead .score small { font-size: 16px; color: var(--text-secondary); }
+.riskhead .lvl { font-size: 14px; font-weight: 600; letter-spacing: .5px; }
+.riskbars { display: grid; grid-template-columns: 110px minmax(60px, 1fr) 36px minmax(0, 2fr); gap: 6px 10px; align-items: center; font-size: 12px; }
+.riskbars .lab { color: var(--text-secondary); }
+.riskbars .meter { height: 10px; background: var(--zero-fill); border-radius: 4px; overflow: hidden; }
+.riskbars .meter i { display: block; height: 100%; background: var(--series-2); border-radius: 4px; }
+.riskbars .val { text-align: right; font-variant-numeric: tabular-nums; }
+.riskbars .sig { color: var(--text-secondary); }
+@media (max-width: 640px) { .riskbars { grid-template-columns: 90px 1fr 32px; } .riskbars .sig { grid-column: 1 / -1; margin-top: -4px; } }
