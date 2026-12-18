@@ -21,9 +21,12 @@ from datetime import date, datetime, timedelta, timezone
 from statistics import mean
 from zoneinfo import ZoneInfo
 
+import json
+import time
+
 import requests
 
-from .config import secret
+from .config import SITE_DATA, secret
 
 log = logging.getLogger(__name__)
 CET = ZoneInfo("Europe/Berlin")
@@ -53,19 +56,49 @@ def parse_energy_charts(data: dict) -> Hist:
     return [(d, round(mean(v), 2)) for d, v in sorted(full.items())]
 
 
-def fetch_de_dayahead(start: date, end: date) -> Hist:
-    out: Hist = []
-    s = start
-    while s <= end:  # ask in 120-day blocks to keep each answer small
-        e = min(s + timedelta(days=119), end)
+POWER_CACHE = SITE_DATA / "energy" / "power_cache.json"
+POWER_REFRESH_H = 3  # day-ahead prices change once a day; Energy-Charts rate-limits (HTTP 429)
+
+
+def _ec_get(s: date, e: date) -> Hist:
+    for attempt in range(3):
         r = requests.get("https://api.energy-charts.info/price", params={"bzn": "DE-LU", "start": s.isoformat(), "end": e.isoformat()},
                          headers=UA, timeout=TIMEOUT)
+        if r.status_code == 429 and attempt < 2:
+            time.sleep(int(r.headers.get("Retry-After", "0") or 0) or 20 * (attempt + 1))
+            continue
         r.raise_for_status()
-        out.extend(parse_energy_charts(r.json()))
+        return parse_energy_charts(r.json())
+    return []
+
+
+def fetch_de_dayahead(start: date, end: date, now: datetime | None = None) -> Hist:
+    """Daily base prices, cached in a committed file: full history once, then only the last 10 days."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        cache = json.loads(POWER_CACHE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        cache = {}
+    hist = {d: v for d, v in cache.get("hist", [])}
+    fetched = cache.get("fetched_utc")
+    fresh = fetched and now - datetime.fromisoformat(fetched) < timedelta(hours=POWER_REFRESH_H)
+    if hist and fresh and min(hist) <= (start + timedelta(days=7)).isoformat():
+        return sorted((d, v) for d, v in hist.items() if d >= start.isoformat())
+    s = max(start, date.fromisoformat(max(hist)) - timedelta(days=10)) if hist and min(hist) <= (start + timedelta(days=7)).isoformat() else start
+    blocks = 0
+    while s <= end:  # 120-day blocks, spaced out
+        e = min(s + timedelta(days=119), end)
+        if blocks:
+            time.sleep(5)
+        hist.update(dict(_ec_get(s, e)))
+        blocks += 1
         s = e + timedelta(days=1)
-    if not out:
+    if not hist:
         raise ValueError("Energy-Charts: no prices")
-    return sorted(dict(out).items())
+    keep = sorted((d, v) for d, v in hist.items() if d >= (start - timedelta(days=30)).isoformat())
+    POWER_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    POWER_CACHE.write_text(json.dumps({"fetched_utc": now.isoformat(timespec="seconds"), "hist": keep}, separators=(",", ":")) + "\n", encoding="utf-8")
+    return [(d, v) for d, v in keep if d >= start.isoformat()]
 
 
 def parse_agsi(rows: list[dict]) -> Hist:
@@ -250,7 +283,7 @@ def build_into(series_add, yahoo_hist: dict[str, Hist], now: datetime, errors: d
     got: dict[str, Hist] = {}
 
     def do_power():
-        got["power"] = fetch_de_dayahead(today - timedelta(days=400), today + timedelta(days=1))
+        got["power"] = fetch_de_dayahead(today - timedelta(days=400), today + timedelta(days=1), now)
 
     def do_storage():
         key = secret("AGSI_API_KEY", required=False)

@@ -81,3 +81,27 @@ def test_inputs_text_marks_missing():
               "energy": {"risk": energy.risk_score([("2026-12-15", 40.0)], [], [], [], [])}}
     text, facts = energy_note.inputs_text(market)
     assert "en:storage: missing" in text and "RISK SCORE" in text and facts["y:TTF=F"]["last"] == 40.0
+
+
+def test_power_cache_full_then_incremental(monkeypatch, tmp_path):
+    calls = []
+
+    def fake(s, e):
+        calls.append((s, e))
+        out, d = [], s
+        while d <= e:
+            out.append((d.isoformat(), 100.0))
+            d += timedelta(days=1)
+        return out
+
+    monkeypatch.setattr(energy, "_ec_get", fake)
+    monkeypatch.setattr(energy, "POWER_CACHE", tmp_path / "power.json")
+    monkeypatch.setattr(energy.time, "sleep", lambda s: None)
+    now = datetime(2026, 12, 18, 12, tzinfo=timezone.utc)
+    start, end = date(2025, 11, 13), date(2026, 12, 19)
+    h = energy.fetch_de_dayahead(start, end, now)
+    assert h[0][0] == "2025-11-13" and len(calls) == 4
+    calls.clear()
+    assert energy.fetch_de_dayahead(start, end, now + timedelta(hours=1)) == h and calls == []      # fresh cache: no request
+    energy.fetch_de_dayahead(start, end, now + timedelta(hours=4))
+    assert len(calls) == 1 and calls[0][0] == date(2026, 12, 9)                                      # only the last 10 days
