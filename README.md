@@ -158,10 +158,7 @@ The site URL shows in Settings → Pages.
 
 Calculated: UST−JGB, UST−CGB, CGB−JGB, UST−Euro 10y spreads; HIBOR 1M − UST 1M bill; curve slopes.
 EU energy: TTF 30d realised vol, gas plant cost (2 × TTF + 0.4 × EUA), clean spark spread, storage gap to the
-5-year average, and a rule-based 0-10 risk score. Only automatic sources are used; German forward power has no
-free source and is not shown. The EU energy idea comes from Clifford Pang's
-[European Cross-Commodity Risk Monitor](https://github.com/cliffordpang0/EU-energy-data-LLM-automation) (MIT);
-this is a new implementation.
+5-year average, and a rule-based 0-10 risk score. Only automatic sources are used.
 
 ## Rebuild a past day
 
