@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Daily EU energy desk note (LLM). Runs after run_market.py in the same job.
 
-Skips if not due, already done today, or out of attempts. Prints only status
-lines (the note is public data, but logs stay short).
+Skips if not due, already done today, or out of attempts. The note is
+encrypted with DIGEST_PASSWORD (same as the morning note). Logs show status only.
 """
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ import logging
 import sys
 from datetime import datetime, timezone
 
-from pipeline import energy_note
-from pipeline.config import SITE_DATA, hkt_date, load_config, redact
+from pipeline import crypto, energy_note
+from pipeline.config import SITE_DATA, hkt_date, load_config, redact, secret
 
 
 def main() -> int:
@@ -45,16 +45,22 @@ def main() -> int:
     except (FileNotFoundError, json.JSONDecodeError) as exc:
         print(f"::error::energy note: market.json missing ({exc})")
         return 1
+    try:
+        password = secret("DIGEST_PASSWORD")
+    except Exception as exc:
+        print(f"::error::energy note: {exc}")
+        return 1
     entry = {"date": day, "started_utc": now.isoformat(timespec="seconds"), "attempts": (prev or {}).get("attempts", 0) + 1}
     try:
         note, meta = energy_note.build(cfg, market)
-        entry.update(status="ok", note=note, **meta)
+        # The note is encrypted like the morning note; only run facts stay readable.
+        entry.update(status="ok", blob=crypto.encrypt(json.dumps(note, ensure_ascii=False), password), **meta)
         code = 0
         print(f"energy note: ok ({meta['model']}, {meta['input_tokens']}/{meta['output_tokens']} tokens)")
     except Exception as exc:
         entry.update(status="failed", error=redact(f"{type(exc).__name__}: {exc}")[:300])
-        if prev and prev.get("note"):  # keep an earlier good note of the same day
-            entry["note"] = prev["note"]
+        if prev and prev.get("blob"):  # keep an earlier good note of the same day
+            entry["blob"] = prev["blob"]
         code = 1
         print(f"::error::energy note failed: {entry['error']}")
     energy_note.save([n for n in notes if n["date"] != day] + [entry])

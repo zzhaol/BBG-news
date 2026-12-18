@@ -1,5 +1,5 @@
 // Dashboard logic. Data files are built by GitHub Actions into ./data/.
-const state = { market: null, status: null, index: [], weekly: [], energyNotes: [], energyDay: null, focus: "ust:10y", range: 365, password: null };
+const state = { market: null, status: null, index: [], weekly: [], energyNotes: [], energyDay: null, commoditySub: "main", focus: "ust:10y", range: 365, password: null };
 const TILES = ["ust:2y", "ust:10y", "jgb:10y", "cgb:10y", "spr:ust-cgb", "spr:ust-jgb", "hibor:1M", "y:^VIX", "f:BAMLH0A0HYM2",
   "y:JPY=X", "y:CNH=X", "y:DX-Y.NYB", "y:CL=F", "y:GC=F"];
 const RANGES = [["1M", 31], ["3M", 92], ["6M", 183], ["1Y", 365]];
@@ -43,9 +43,12 @@ function pts(s, days) {
 
 // ------------------------------------------------------------------ tabs
 function showTab(name) {
+  if (name === "energy") { state.commoditySub = "energy"; name = "commodity"; }
+  else if (name === "commodity" && location.hash === "#energy") { /* keep sub-tab */ }
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach(t => t.hidden = t.id !== "tab-" + name);
-  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  const hash = name === "commodity" && state.commoditySub === "energy" ? "#energy" : "#" + name;
+  if (location.hash !== hash) history.replaceState(null, "", hash);
   renderVisible();
 }
 
@@ -99,8 +102,8 @@ function seriesTable(rows) {
     </table></div>`;
 }
 
-function renderGroup(group) {
-  const sec = document.getElementById("tab-" + group);
+function renderGroup(group, target) {
+  const sec = target || document.getElementById("tab-" + group);
   const rows = Object.entries(state.market.series).filter(([, s]) => inGroup(s, group));
   if (!rows.length) { sec.innerHTML = '<div class="card"><p class="hint">No data for this group yet.</p></div>'; return; }
   sec.innerHTML = `<div class="card"><h2>${GROUPS[group]}</h2>${seriesTable(rows)}<p class="hint">Changes: yields and spreads in bp, prices in %. Click a row to chart it on Overview.</p></div>
@@ -111,13 +114,14 @@ function renderGroup(group) {
 
 function renderVisible() {
   if (!state.market) return;
-  const tab = (location.hash || "#overview").slice(1);
+  let tab = (location.hash || "#overview").slice(1);
+  if (tab === "energy") tab = "commodity";
   if (tab === "overview") {
     renderTiles(); renderGlobal();
     renderCurve("curve-ust", state.market.curves.ust); renderCurve("curve-jgb", state.market.curves.jgb); renderCurve("curve-cgb", state.market.curves.cgb);
     renderFocus();
   }
-  else if (tab === "energy") renderEnergy();
+  else if (tab === "commodity") renderCommodity();
   else if (GROUPS[tab]) renderGroup(tab);
 }
 
@@ -138,10 +142,8 @@ function riskHtml(r) {
     ${r.missing && r.missing.length ? `<p class="hint">No data for: ${r.missing.map(esc).join(", ")}. These count as 0.</p>` : ""}`;
 }
 
-function energyNoteHtml(n) {
-  if (!n) return '<p class="hint">No energy note yet. It is written on weekdays after 07:30 HKT.</p>';
-  if (!n.note) return `<p class="status-failed">${esc(n.date)}: the note failed (${esc(n.error || "unknown error")}). It retries at the next update.</p>`;
-  const x = n.note, v = x.view || {};
+function energyNoteBody(n, x) {
+  const v = x.view || {};
   const dirCls = v.direction === "bullish" ? "up" : v.direction === "bearish" ? "down" : "flat";
   return `<div class="kicker">${esc(n.date)} · ${esc(n.model || "")}</div><h3>${esc(x.headline)}</h3><p>${esc(x.overview)}</p>
     <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">${(x.drivers || []).map(d => `<article class="ncard"><h3>${esc(d.name)}</h3><p>${esc(d.text)}</p></article>`).join("")}</div>
@@ -152,12 +154,27 @@ function energyNoteHtml(n) {
     </div>`;
 }
 
-function renderEnergy() {
-  const sec = document.getElementById("tab-energy");
+async function showEnergyNote(n) {
+  const el = document.getElementById("energy-note");
+  if (!el) return;
+  if (!n) { el.innerHTML = '<p class="hint">No energy note yet. It is written on weekdays after 07:30 HKT.</p>'; return; }
+  const fail = n.status === "failed" ? `<p class="status-warning">${esc(n.date)}: the latest try failed (${esc(n.error || "unknown error")}). It retries at the next update.</p>` : "";
+  if (!n.blob) { el.innerHTML = fail || '<p class="hint">No note for this day.</p>'; return; }
+  if (!state.password) { el.innerHTML = fail + '<p class="hint">Locked. Enter the password on the Morning note tab to read the energy note.</p>'; return; }
+  el.textContent = "Decrypting…";
+  try {
+    const x = JSON.parse(await decryptBlob(n.blob, state.password));
+    el.innerHTML = fail + energyNoteBody(n, x);
+  } catch (e) {
+    el.innerHTML = '<p class="status-failed">Cannot decrypt. Wrong password?</p>';
+  }
+}
+
+function renderEnergy(sec) {
   const S = state.market.series, E = state.market.energy || {};
   const rows = Object.entries(S).filter(([, s]) => inGroup(s, "energy"));
   const notes = state.energyNotes || [];
-  const day = state.energyDay || (notes.find(n => n.note) || notes[0] || {}).date;
+  const day = state.energyDay || (notes.find(n => n.blob) || notes[0] || {}).date;
   const note = notes.find(n => n.date === day);
   sec.innerHTML = `
     <div class="tiles">${EN_TILES.filter(k => S[k]).map(k => { const s = S[k];
@@ -167,7 +184,7 @@ function renderEnergy() {
       <p class="hint">Rule-based, 0-10: gas price (vs 1y range), gas volatility, storage vs 5y average, carbon trend, spark spread.</p></div>
     <div class="card"><h2>LLM energy desk note</h2>
       ${notes.length > 1 ? `<div class="ranges">${notes.slice(0, 10).map(n => `<button data-enday="${esc(n.date)}" aria-pressed="${n.date === day}">${esc(n.date.slice(5))}</button>`).join("")}</div>` : ""}
-      <div id="energy-note">${energyNoteHtml(note)}</div></div>
+      <div id="energy-note"></div></div>
     <div class="grid2">
       <div class="card"><h2>EU gas storage: this year vs last 5 years (% full)</h2><div id="en-season" class="chart"></div></div>
       <div class="card"><h2>EU storage gap to 5y average (pp, 1y)</h2><div id="en-dev" class="chart"></div></div>
@@ -200,6 +217,18 @@ function renderEnergy() {
   draw("en-spark", [one("en:spark", "Clean spark spread")], v => v.toFixed(0));
   draw("en-ttf", [one("y:TTF=F", "TTF gas"), one("y:CO2.L", "EUA carbon")], v => v.toFixed(0));
   draw("en-vol", [one("en:ttf_vol", "TTF 30d vol")], v => v.toFixed(0) + "%");
+  showEnergyNote(note);
+}
+
+function renderCommodity() {
+  const sec = document.getElementById("tab-commodity");
+  const sub = state.commoditySub;
+  sec.innerHTML = `<div class="subtabs" role="tablist">
+      <button role="tab" data-sub="main" aria-selected="${sub === "main"}">Commodities</button>
+      <button role="tab" data-sub="energy" aria-selected="${sub === "energy"}">EU energy</button>
+    </div><div id="commodity-body"></div>`;
+  const body = document.getElementById("commodity-body");
+  if (sub === "energy") renderEnergy(body); else renderGroup("commodity", body);
 }
 
 // ------------------------------------------------------------------ status
@@ -405,6 +434,7 @@ function setupDigest() {
     document.getElementById("pw").value = "";
     if (state.index[0]) openDigest(state.index[0].date);
     if (state.weekly[0]) openWeekly(state.weekly[0].week);
+    renderVisible();
   });
   document.getElementById("pw-forget").addEventListener("click", () => {
     state.password = null; localStorage.removeItem("digest_pw"); sessionStorage.removeItem("digest_pw");
@@ -435,7 +465,8 @@ async function load() {
 document.addEventListener("click", ev => {
   const tab = ev.target.closest(".tabs button"); if (tab) return showTab(tab.dataset.tab);
   const r = ev.target.closest("[data-range]"); if (r) { state.range = +r.dataset.range; return renderFocus(); }
-  const ed = ev.target.closest("[data-enday]"); if (ed) { state.energyDay = ed.dataset.enday; return renderEnergy(); }
+  const ed = ev.target.closest("[data-enday]"); if (ed) { state.energyDay = ed.dataset.enday; return renderCommodity(); }
+  const sb = ev.target.closest("[data-sub]"); if (sb) { state.commoditySub = sb.dataset.sub; history.replaceState(null, "", sb.dataset.sub === "energy" ? "#energy" : "#commodity"); return renderCommodity(); }
   const k = ev.target.closest("[data-key]");
   if (k && state.market && state.market.series[k.dataset.key]) { state.focus = k.dataset.key; showTab("overview"); document.getElementById("focus-chart").scrollIntoView({ behavior: "smooth", block: "center" }); }
 });

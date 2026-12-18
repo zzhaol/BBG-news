@@ -105,3 +105,20 @@ def test_power_cache_full_then_incremental(monkeypatch, tmp_path):
     assert energy.fetch_de_dayahead(start, end, now + timedelta(hours=1)) == h and calls == []      # fresh cache: no request
     energy.fetch_de_dayahead(start, end, now + timedelta(hours=4))
     assert len(calls) == 1 and calls[0][0] == date(2026, 12, 9)                                      # only the last 10 days
+
+
+def test_run_energy_stores_note_encrypted(monkeypatch, tmp_path):
+    import run_energy
+    from pipeline import crypto
+    monkeypatch.setattr(energy_note, "NOTES", tmp_path / "notes.json")
+    monkeypatch.setattr(run_energy, "SITE_DATA", tmp_path)
+    (tmp_path / "market.json").write_text("{}")
+    monkeypatch.setenv("DIGEST_PASSWORD", "a-long-test-password-123")
+    monkeypatch.setattr(energy_note, "build", lambda cfg, m: ({"headline": "SECRET VIEW"}, {"model": "m", "input_tokens": 1, "output_tokens": 2, "inputs": {}}))
+    monkeypatch.setattr(crypto, "ITERATIONS", 1000)
+    monkeypatch.setattr("sys.argv", ["run_energy.py", "--force"])
+    assert run_energy.main() == 0
+    raw = (tmp_path / "notes.json").read_text()
+    assert "SECRET VIEW" not in raw
+    entry = json.loads(raw)[0]
+    assert "note" not in entry and json.loads(crypto.decrypt(entry["blob"], "a-long-test-password-123"))["headline"] == "SECRET VIEW"

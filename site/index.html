@@ -27,7 +27,6 @@
   <button role="tab" data-tab="macro">Macro</button>
   <button role="tab" data-tab="chinahk">China &amp; HK</button>
   <button role="tab" data-tab="commodity">Commodity</button>
-  <button role="tab" data-tab="energy">EU energy</button>
   <button role="tab" data-tab="digest">Morning note</button>
   <button role="tab" data-tab="weekly">Weekly</button>
   <button role="tab" data-tab="pipeline">Pipeline</button>
@@ -54,7 +53,6 @@
   <section id="tab-macro" class="tab" hidden></section>
   <section id="tab-chinahk" class="tab" hidden></section>
   <section id="tab-commodity" class="tab" hidden></section>
-  <section id="tab-energy" class="tab" hidden></section>
   <section id="tab-digest" class="tab" hidden>
     <div class="card">
       <h2>Morning note</h2>
@@ -88,7 +86,7 @@
         <li><b>Enrich</b> Free market data: Yahoo Finance, FRED, US Treasury, Japan MOF, HKMA, HK C&amp;SD, Eastmoney (ChinaBond, NBS, PBOC), ECB, Energy-Charts, GIE AGSI.</li>
         <li><b>Retrieve (RAG)</b> BM25 search over the archive of past notes and newsletter cards; the best matches go into the prompt, so the LLM can tell if a story is new, continuing or reversing.</li>
         <li><b>Digest</b> LLM writes a fixed-income desk note and one card per newsletter (provider set in config.yaml).</li>
-        <li><b>EU energy</b> Weekdays from 07:30 HKT, the LLM writes a short European gas and power note from public data (TTF, EUA, German day-ahead power, EU gas storage) and a rule-based risk score.</li>
+        <li><b>EU energy</b> Commodity → EU energy. Weekdays from 07:30 HKT, the LLM writes a short European gas and power note from public data (TTF, EUA, German day-ahead power, EU gas storage) and a rule-based risk score. The note is encrypted with the same password.</li>
         <li><b>Weekly</b> Every Saturday, the LLM sums up the week from the daily notes and weekly market moves.</li>
         <li><b>Publish</b> Note is encrypted (AES-GCM) and committed; GitHub Pages serves this site.</li>
       </ol>

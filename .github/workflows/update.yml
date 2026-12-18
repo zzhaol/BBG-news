@@ -86,6 +86,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DIGEST_PASSWORD: ${{ secrets.DIGEST_PASSWORD }}
           FORCE: ${{ inputs.force_energy }}
         run: |
           if [ "$FORCE" = "true" ]; then python run_energy.py --force; else python run_energy.py; fi

@@ -1,7 +1,8 @@
-"""Daily LLM desk note on European energy, from public data only (not encrypted).
+"""Daily LLM desk note on European energy, from public market data.
 
 Stored in site/data/energy/notes.json: newest first, last 60 days. Each entry
-holds the note, the input numbers and run facts, so a failed day is visible.
+holds the note encrypted ("blob", same password as the morning note), the input
+numbers and run facts, so a failed day is visible.
 """
 from __future__ import annotations
 

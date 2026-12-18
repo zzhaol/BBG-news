@@ -146,3 +146,8 @@ footer { color: var(--text-secondary); font-size: 12px; padding: 16px 20px 28px;
 .riskbars .val { text-align: right; font-variant-numeric: tabular-nums; }
 .riskbars .sig { color: var(--text-secondary); }
 @media (max-width: 640px) { .riskbars { grid-template-columns: 90px 1fr 32px; } .riskbars .sig { grid-column: 1 / -1; margin-top: -4px; } }
+
+/* Sub-tabs inside a tab (Commodity: Commodities / EU energy) */
+.subtabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.subtabs button { background: var(--surface-1); color: var(--text-secondary); border: 1px solid var(--border); border-radius: 16px; padding: 5px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.subtabs button[aria-selected="true"] { color: var(--text-primary); border-color: var(--series-1); background: color-mix(in srgb, var(--series-1) 18%, var(--surface-1)); }

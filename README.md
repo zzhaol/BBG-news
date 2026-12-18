@@ -125,7 +125,7 @@ The site URL shows in Settings → Pages.
 | Market data + deploy | `7,37 * * * *` (about every 30 min) | GitHub cron can start 5-30 min late. |
 | Morning note | from 07:15 HKT (`15 23 * * *` UTC) | Every later run checks "is today's note done?", so a late or dropped cron still gets the note. |
 | Retries | max 3 failed tries per HKT day | then it stops until the next day (no spam). |
-| EU energy note | weekdays from 07:30 HKT | once per day; max 3 failed tries; "force_energy" in Run workflow builds it now. Public data, not encrypted. |
+| EU energy note | weekdays from 07:30 HKT | once per day; max 3 failed tries; "force_energy" in Run workflow builds it now. Encrypted with the note password. |
 | Weekly report | from Sat 09:00 HKT | once per ISO week; max 3 failed tries; "force_weekly" in Run workflow builds it now. |
 
 - **Idempotent:** if `site/data/digests/YYYY-MM-DD.json` exists, the run does nothing. Use "force" to rebuild.

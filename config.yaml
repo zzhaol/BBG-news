@@ -66,8 +66,8 @@ market:
     - {symbol: "CL=F",     name: "WTI crude",       group: commodity, unit: price}
     - {symbol: "BZ=F",     name: "Brent crude",     group: commodity, unit: price}
     - {symbol: "NG=F",     name: "US natural gas",  group: commodity, unit: price}
-    - {symbol: "TTF=F",    name: "TTF gas, Dutch (EUR/MWh)", group: [commodity, energy], unit: price}
-    - {symbol: "CO2.L",    name: "EUA carbon (EUR/t, ETC proxy)", group: [commodity, energy], unit: price}
+    - {symbol: "TTF=F",    name: "TTF gas, Dutch (EUR/MWh)", group: energy, unit: price}
+    - {symbol: "CO2.L",    name: "EUA carbon (EUR/t, ETC proxy)", group: energy, unit: price}
     - {symbol: "GC=F",     name: "Gold",            group: commodity, unit: price}
     - {symbol: "SI=F",     name: "Silver",          group: commodity, unit: price}
     - {symbol: "HG=F",     name: "Copper",          group: commodity, unit: price}
