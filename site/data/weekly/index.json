@@ -1,5 +1,15 @@
 [
  {
+  "week": "2026-W51",
+  "notes_used": 1,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "input_tokens": 3296,
+  "output_tokens": 1652,
+  "start": "2026-12-14",
+  "end": "2026-12-20",
+  "created_utc": "2026-12-19T01:04:58+00:00"
+ },
+ {
   "week": "2026-W50",
   "notes_used": 2,
   "model": "gemini/gemini-4-hydrogen",
